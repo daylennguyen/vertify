@@ -215,7 +215,7 @@ cargo run --release --bin vertify-gui
 ```
 
 <p align="center">
-  <img src="tests/snapshots/ready_blur.png" alt="Flip Stage preview with blurred letterbox bars" width="720">
+  <img src="assets/screenshots/ready_blur_goblin.png" alt="Flip Stage preview — goblin rollerblade clip letterboxed from landscape into 9:16 with blurred bars" width="720">
 </p>
 
 - Drop a clip onto the phone frame, or click / press `O` to open.
