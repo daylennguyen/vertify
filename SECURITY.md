@@ -6,18 +6,28 @@ The latest released version of vertify is the only version that receives securit
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue for security problems.
+> [!WARNING]
+> Please do not open a public issue for security problems.
 
-Use [GitHub private vulnerability reporting](https://github.com/daylennguyen/vertify/security/advisories/new) on this repository, or email the maintainer through the contact details on [the GitHub profile](https://github.com/daylennguyen).
+Report privately in either of these ways:
 
-Include:
+- [GitHub private vulnerability reporting](https://github.com/daylennguyen/vertify/security/advisories/new) on this repository
+- Email the maintainer through the contact details on [the GitHub profile](https://github.com/daylennguyen)
+
+### What to include
 
 - A description of the issue and its impact
 - Steps to reproduce, or a proof of concept
-- Affected version / commit if you know it
+- The affected version or commit, if you know it
+
+### What to expect
 
 You should hear back within 7 days. If the report is confirmed, a fix will be released as soon as possible and credit will be given unless you ask otherwise.
 
 ## Scope
 
-vertify shells out to `ffmpeg` / `ffprobe` with paths and filter graphs derived from CLI flags. Reports that involve command injection, path traversal, or unexpected file overwrite are in scope. Issues in ffmpeg itself should be reported upstream.
+vertify shells out to `ffmpeg` and `ffprobe` with paths and filter graphs derived from CLI flags.
+
+| In scope | Out of scope |
+|---|---|
+| Command injection, path traversal, or unexpected file overwrite | Issues in ffmpeg itself, which should be reported upstream |

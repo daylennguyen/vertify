@@ -2,8 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
@@ -38,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `vertify update` CLI subcommand — checks for a newer GitHub release and replaces the running binary (`--check` for a read-only check)
 - GUI update banner — Flip Stage checks for updates on startup and shows a click-to-update strip when a new version is available
 - GitHub Releases published automatically on every push to `main` (tag form `v<crate-version>-<short-sha>`)
-- CLI: `--ffmpeg-arg` passthrough, `--preset`, `--output-dir`, `--suffix`, `--audio-mode`, `--audio-bitrate`, `--map-metadata`, `--start`, `--duration`, `--loglevel`, `--no-faststart`, `--json-plan`, and `--open`
-- GUI: dry-run command copy, open output folder, custom long-edge input, color presets with validation, reset defaults, target swap, keyboard shortcut help panel, and local persistence for last-used settings
+- **CLI:** `--ffmpeg-arg` passthrough, `--preset`, `--output-dir`, `--suffix`, `--audio-mode`, `--audio-bitrate`, `--map-metadata`, `--start`, `--duration`, `--loglevel`, `--no-faststart`, `--json-plan`, and `--open`
+- **GUI:** dry-run command copy, open output folder, custom long-edge input, color presets with validation, reset defaults, target swap, keyboard shortcut help panel, and local persistence for last-used settings
 - Official releases vendor `ffmpeg` and `ffprobe` next to the Vertify binaries — no separate ffmpeg install for zip/installer users
 - Windows installer (`VertifySetup-*-windows-x64.exe`): per-user install, Start Menu shortcut, optional PATH
 - `VERTIFY_FFMPEG_DIR` override, plus lookup next to the executable (`./`, `./ffmpeg/`, `./bin/`) before PATH
