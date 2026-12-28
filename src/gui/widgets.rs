@@ -2,7 +2,10 @@ use eframe::egui::{
     self, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2,
 };
 
-use super::{ACCENT, ACCENT_HOVER, INK, INK_MUTED, PANEL, PANEL_HOVER, STROKE_SOFT, SURFACE};
+use super::{
+    ACCENT, ACCENT_STRONG, ACCENT_STRONG_HOVER, INK, INK_MUTED, PANEL, PANEL_HOVER, STROKE_SOFT,
+    SURFACE,
+};
 
 /// Typed stroke width so unsuffixed floats infer as `f32` (not `f64` → `f32` fallback).
 pub(crate) fn px_stroke(width: f32, color: Color32) -> Stroke {
@@ -142,7 +145,7 @@ pub fn primary_button(ui: &mut egui::Ui, label: &str, tooltip: &str) -> egui::Re
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
 
-    let fill = if hovered { ACCENT_HOVER } else { ACCENT };
+    let fill = if hovered { ACCENT_STRONG_HOVER } else { ACCENT_STRONG };
     let painter = ui.painter();
     painter.rect_filled(
         rect.translate(Vec2::new(0.0, 2.0)),
@@ -215,6 +218,7 @@ pub fn chip_button(
     resp
 }
 
+#[allow(dead_code)]
 pub fn color_swatch(
     ui: &mut egui::Ui,
     hex_or_name: &str,
@@ -254,9 +258,13 @@ pub fn status_chip(ui: &mut egui::Ui, text: &str, danger: bool) -> egui::Respons
     } else {
         INK_MUTED
     };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), FontId::proportional(14.0), color);
+    let wrap_w = (ui.available_width() - 32.0).clamp(180.0, 520.0);
+    let galley = ui.painter().layout(
+        text.to_owned(),
+        FontId::proportional(14.0),
+        color,
+        wrap_w,
+    );
     let pad = Vec2::new(16.0, 8.0);
     let size = galley.size() + pad * 2.0;
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());

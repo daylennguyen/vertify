@@ -263,11 +263,15 @@ pub fn build_plan(opts: &ConvertOptions, probe: &ProbeInfo) -> Result<Plan> {
 }
 
 pub fn render_command(opts: &ConvertOptions, plan: &Plan) -> Result<String> {
+    Ok(render(&encode_command(opts, plan)?))
+}
+
+pub fn encode_command(opts: &ConvertOptions, plan: &Plan) -> Result<Command> {
     let preset = selected_preset(opts);
     let mut cmd = base_command(opts, &plan.filter, preset)?;
     push_audio_args(&mut cmd, opts, opts.audio_mode);
     cmd.arg(&plan.output);
-    Ok(render(&cmd))
+    Ok(cmd)
 }
 
 pub fn convert(opts: &ConvertOptions) -> Result<PathBuf> {

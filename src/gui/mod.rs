@@ -1,11 +1,14 @@
 //! Shared Flip Stage UI — used by `vertify-gui` and visual snapshot tests.
 
+mod backstage;
+mod encode;
+mod theme;
 mod widgets;
 
 use crate::{
-    build_plan, convert, ensure_tools, extract_preview_png, is_valid_fill_color, parse_fill_color,
+    build_plan, ensure_tools, extract_preview_png, is_valid_fill_color, parse_fill_color,
     probe, render_command,
-    update::{current_version, download_and_replace, fetch_latest_release, is_newer, select_asset},
+    update::{current_version, download_and_replace, fetch_latest_release, is_newer, select_asset, ReleaseInfo},
     AudioMode, ConvertOptions, Fill, LogLevel, Orientation, ProbeInfo, Target,
 };
 use eframe::egui::{
@@ -16,12 +19,13 @@ use image::imageops::{self, FilterType};
 use image::{DynamicImage, RgbaImage};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use widgets::{
-    chip_button, color_swatch, fill_segment, ghost_button, primary_button, px_stroke, status_chip,
-    tip,
+    fill_segment, ghost_button, primary_button, px_stroke, status_chip, tip,
 };
 
 // ── Update state ─────────────────────────────────────────────────────────────
@@ -49,7 +53,7 @@ pub enum UpdateState {
 
 /// Messages from update background threads to the GUI event loop.
 enum UpdateMsg {
-    Available(String),
+    Available(ReleaseInfo),
     UpToDate,
     CheckFailed(String),
     ApplyDone(String),
@@ -66,6 +70,8 @@ pub const DESK: Color32 = Color32::from_rgb(170, 188, 196);
 pub const FRAME: Color32 = Color32::from_rgb(18, 28, 34);
 pub const ACCENT: Color32 = Color32::from_rgb(214, 122, 32);
 pub const ACCENT_HOVER: Color32 = Color32::from_rgb(232, 142, 48);
+pub const ACCENT_STRONG: Color32 = Color32::from_rgb(160, 78, 12);
+pub const ACCENT_STRONG_HOVER: Color32 = Color32::from_rgb(184, 96, 20);
 pub const PANEL: Color32 = Color32::from_rgb(250, 252, 253);
 pub const PANEL_HOVER: Color32 = Color32::from_rgb(255, 246, 232);
 pub const SURFACE: Color32 = Color32::from_rgb(238, 244, 246);
@@ -88,6 +94,7 @@ struct PreviewTextures {
     bg_blur: egui::TextureHandle,
     source_w: u32,
     source_h: u32,
+    source_frame: RgbaImage,
 }
 
 enum WorkerMsg {
@@ -99,6 +106,8 @@ enum WorkerMsg {
     Encoded {
         output: PathBuf,
     },
+    PreviewBlur(RgbaImage),
+    EncodeProgress(f32),
     Failed(String),
 }
 
@@ -112,7 +121,6 @@ struct GuiPrefs {
     crf: u32,
     fast: bool,
     overwrite: bool,
-    dry_run: bool,
 }
 
 impl Default for GuiPrefs {
@@ -126,7 +134,6 @@ impl Default for GuiPrefs {
             crf: 21,
             fast: false,
             overwrite: false,
-            dry_run: false,
         }
     }
 }
@@ -145,7 +152,6 @@ pub struct VertifyApp {
     pub crf: u32,
     pub fast: bool,
     pub overwrite: bool,
-    pub dry_run: bool,
     pub backstage_open: bool,
     pub shortcuts_open: bool,
     pub error: Option<String>,
@@ -163,11 +169,17 @@ pub struct VertifyApp {
     pub update_state: UpdateState,
     update_rx: Option<Receiver<UpdateMsg>>,
     last_saved_settings: String,
+    encode_cancel: Option<Arc<AtomicBool>>,
+    encode_progress: f32,
+    done_settings_key: Option<String>,
+    cached_release: Option<ReleaseInfo>,
+    copy_command_until: Option<Instant>,
 }
 
 impl VertifyApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         install_fonts(&cc.egui_ctx);
+        theme::install_light_theme(&cc.egui_ctx);
         let mut app = Self::with_tools(ensure_tools().map_err(|e| e.to_string()));
         app.start_update_check();
         app.load_saved_settings();
@@ -177,6 +189,7 @@ impl VertifyApp {
     /// Deterministic app for visual tests (no ffmpeg required for idle/backstage).
     pub fn for_snapshot(cc: &eframe::CreationContext<'_>) -> Self {
         install_fonts(&cc.egui_ctx);
+        theme::install_light_theme(&cc.egui_ctx);
         let mut app = Self::with_tools(Ok(()));
         app.headless = true;
         app.frozen_time = Some(0.35);
@@ -202,7 +215,6 @@ impl VertifyApp {
             crf: 21,
             fast: false,
             overwrite: false,
-            dry_run: false,
             backstage_open: false,
             shortcuts_open: false,
             error,
@@ -218,6 +230,11 @@ impl VertifyApp {
             update_state: UpdateState::Unchecked,
             update_rx: None,
             last_saved_settings: settings_key(&GuiPrefs::default()),
+            encode_cancel: None,
+            encode_progress: 0.0,
+            done_settings_key: None,
+            cached_release: None,
+            copy_command_until: None,
         }
     }
 
@@ -232,7 +249,7 @@ impl VertifyApp {
                 Err(e) => UpdateMsg::CheckFailed(e.to_string()),
                 Ok(info) => {
                     if is_newer(&info.version, current_version()) {
-                        UpdateMsg::Available(info.version)
+                        UpdateMsg::Available(info)
                     } else {
                         UpdateMsg::UpToDate
                     }
@@ -248,7 +265,9 @@ impl VertifyApp {
             return;
         };
         match rx.try_recv() {
-            Ok(UpdateMsg::Available(v)) => {
+            Ok(UpdateMsg::Available(info)) => {
+                let v = info.version.clone();
+                self.cached_release = Some(info);
                 self.update_state = UpdateState::Available(v);
                 self.update_rx = None;
                 ctx.request_repaint();
@@ -281,14 +300,15 @@ impl VertifyApp {
     /// Start downloading + applying an update for the given `version` release.
     /// Only called after `UpdateState::Available` has been reached.
     fn begin_apply_update(&mut self, version: String, ctx: &egui::Context) {
+        let cached = self.cached_release.clone();
         let (tx, rx) = mpsc::channel();
         self.update_state = UpdateState::Updating;
         self.update_rx = Some(rx);
         ctx.request_repaint();
         thread::spawn(move || {
-            let msg = match fetch_latest_release() {
-                Err(e) => UpdateMsg::ApplyFailed(e.to_string()),
-                Ok(info) => match select_asset(&info.assets) {
+            let msg = match cached.or_else(|| fetch_latest_release().ok()) {
+                None => UpdateMsg::ApplyFailed("Could not load release metadata.".into()),
+                Some(info) => match select_asset(&info.assets) {
                     None => {
                         UpdateMsg::ApplyFailed("No release asset found for this platform.".into())
                     }
@@ -326,9 +346,11 @@ impl VertifyApp {
         self.output = Some(output);
         self.phase = Phase::Done;
         self.error = None;
+        self.done_settings_key = Some(self.settings_fingerprint());
+        self.encode_progress = 0.0;
     }
 
-    fn reset_backstage_defaults(&mut self) {
+    pub(crate) fn reset_backstage_defaults(&mut self) {
         let defaults = GuiPrefs::default();
         self.to = defaults.to;
         self.fill = defaults.fill;
@@ -338,11 +360,40 @@ impl VertifyApp {
         self.crf = defaults.crf;
         self.fast = defaults.fast;
         self.overwrite = defaults.overwrite;
-        self.dry_run = defaults.dry_run;
         self.custom_size_input = self.size.to_string();
     }
 
-    fn swap_target(&mut self) {
+
+    fn settings_fingerprint(&self) -> String {
+        format!(
+            "{:?}|{:?}|{}|{}|{}|{}|{}|{}",
+            self.to, self.fill, self.size, self.color, self.blur, self.crf, self.fast, self.overwrite
+        )
+    }
+    fn invalidate_done_if_settings_changed(&mut self) {
+        if self.phase == Phase::Done && self.done_settings_key.as_ref().is_some_and(|k| k != &self.settings_fingerprint()) {
+            self.phase = Phase::Ready;
+        }
+    }
+    pub(crate) fn touch_settings(&mut self) {
+        self.invalidate_done_if_settings_changed();
+        if self.fill == Fill::Blur && self.preview.is_some() { self.schedule_preview_blur_regen(); }
+    }
+    fn schedule_preview_blur_regen(&mut self) {
+        if self.headless || self.rx.is_some() { return; }
+        let frame = self.preview.as_ref().unwrap().source_frame.clone();
+        let blur = self.blur;
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        thread::spawn(move || { let _ = tx.send(WorkerMsg::PreviewBlur(make_blur_bg(&frame, blur))); });
+    }
+    pub(crate) fn copy_ffmpeg_command(&mut self, ctx: &egui::Context) {
+        if let Some(cmd) = self.current_command() {
+            ctx.copy_text(cmd);
+            self.copy_command_until = Some(Instant::now() + Duration::from_secs(4));
+        }
+    }
+    pub(crate) fn swap_target(&mut self) {
         self.to = match self.to {
             Target::Vertical => Target::Horizontal,
             Target::Horizontal => Target::Vertical,
@@ -360,7 +411,6 @@ impl VertifyApp {
             self.crf = prefs.crf;
             self.fast = prefs.fast;
             self.overwrite = prefs.overwrite;
-            self.dry_run = prefs.dry_run;
             self.custom_size_input = self.size.to_string();
             self.last_saved_settings = settings_key(&prefs);
         }
@@ -379,7 +429,6 @@ impl VertifyApp {
             crf: self.crf,
             fast: self.fast,
             overwrite: self.overwrite,
-            dry_run: self.dry_run,
         };
         let key = settings_key(&prefs);
         if key != self.last_saved_settings {
@@ -403,7 +452,7 @@ impl VertifyApp {
             preset: None,
             crf: self.crf,
             overwrite: self.overwrite,
-            dry_run: self.dry_run,
+            dry_run: false,
             ffmpeg_args: Vec::new(),
             audio_mode: AudioMode::Copy,
             audio_bitrate: "192k".into(),
@@ -441,6 +490,9 @@ impl VertifyApp {
     }
 
     pub fn whisper(&self) -> String {
+        if let Some(until) = self.copy_command_until {
+            if Instant::now() < until { return "ffmpeg command copied to clipboard".into(); }
+        }
         if let Some(err) = &self.error {
             return err.clone();
         }
@@ -470,11 +522,9 @@ impl VertifyApp {
                 format!("{from} -> {dest} · {fill}")
             }
             Phase::Encoding => {
-                if self.dry_run {
-                    "Dry run — printing ffmpeg command…".into()
-                } else {
-                    "Encoding the flipped frame…".into()
-                }
+                if self.encode_progress > 0.0 {
+                    format!("Encoding… {:.0}%", (self.encode_progress * 100.0).clamp(0.0, 100.0))
+                } else { "Encoding the flipped frame…".into() }
             }
             Phase::Done => {
                 if let Some(p) = &self.output {
@@ -593,7 +643,7 @@ impl VertifyApp {
             return;
         };
 
-        if !self.headless && plan.output.exists() && !opts.overwrite && !opts.dry_run {
+        if !self.headless && plan.output.exists() && !opts.overwrite {
             let replace = rfd::MessageDialog::new()
                 .set_title("Replace existing file?")
                 .set_description(format!(
@@ -618,17 +668,25 @@ impl VertifyApp {
     fn spawn_encode(&mut self, opts: ConvertOptions, ctx: &egui::Context) {
         self.phase = Phase::Encoding;
         self.error = None;
+        self.encode_progress = 0.0;
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.encode_cancel = Some(cancel.clone());
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         ctx.request_repaint();
-        thread::spawn(move || match convert(&opts) {
-            Ok(output) => {
-                let _ = tx.send(WorkerMsg::Encoded { output });
-            }
-            Err(e) => {
-                let _ = tx.send(WorkerMsg::Failed(e.to_string()));
+        thread::spawn(move || {
+            let result = encode::run_encode_job(opts, cancel, |p| { let _ = tx.send(WorkerMsg::EncodeProgress(p)); });
+            match result {
+                Ok(output) => { let _ = tx.send(WorkerMsg::Encoded { output }); }
+                Err(msg) => { let _ = tx.send(WorkerMsg::Failed(msg)); }
             }
         });
+    }
+
+    fn cancel_encode(&mut self) {
+        if let Some(cancel) = &self.encode_cancel {
+            cancel.store(true, Ordering::SeqCst);
+        }
     }
 
     fn poll_worker(&mut self, ctx: &egui::Context) {
@@ -640,13 +698,25 @@ impl VertifyApp {
                 self.rx = None;
                 self.apply_loaded(ctx, path, probe, frame);
             }
+            Ok(WorkerMsg::PreviewBlur(blurred)) => {
+                if let Some(preview) = &mut self.preview {
+                    preview.bg_blur = ctx.load_texture("vertify-bg", rgba_to_color_image(&blurred), Default::default());
+                }
+                self.rx = None;
+            }
+            Ok(WorkerMsg::EncodeProgress(p)) => {
+                self.encode_progress = p;
+                ctx.request_repaint_after(Duration::from_millis(80));
+            }
             Ok(WorkerMsg::Encoded { output }) => {
                 self.rx = None;
-                self.output = Some(output);
-                self.phase = Phase::Done;
+                self.encode_cancel = None;
+                self.set_phase_done(output);
             }
             Ok(WorkerMsg::Failed(msg)) => {
                 self.rx = None;
+                self.encode_cancel = None;
+                self.encode_progress = 0.0;
                 self.error = Some(msg);
                 self.phase = if self.preview.is_some() {
                     Phase::Ready
@@ -682,7 +752,7 @@ impl VertifyApp {
             rgba_to_color_image(&frame),
             Default::default(),
         );
-        let blurred = make_blur_bg(&frame, 28);
+        let blurred = make_blur_bg(&frame, self.blur);
         let bg_blur = ctx.load_texture(
             "vertify-bg",
             rgba_to_color_image(&blurred),
@@ -693,6 +763,7 @@ impl VertifyApp {
             bg_blur,
             source_w,
             source_h,
+            source_frame: frame,
         });
         self.probe = Some(probe);
         self.phase = Phase::Ready;
@@ -715,7 +786,7 @@ impl VertifyApp {
         self.poll_worker(ctx);
         self.poll_update(ctx);
 
-        if !self.headless {
+        if !self.headless && !matches!(self.phase, Phase::Loading | Phase::Encoding) {
             let dropped: Vec<_> = ctx.input(|i| i.raw.dropped_files.clone());
             if let Some(f) = dropped.into_iter().next() {
                 if let Some(path) = f.path {
@@ -723,37 +794,26 @@ impl VertifyApp {
                 }
             }
         }
-
-        // Shortcuts
-        ctx.input(|i| {
-            if i.key_pressed(egui::Key::O) && i.modifiers.command {
-                // handled below with plain O for discoverability
+        let keyboard_busy = ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) || self.shortcuts_open;
+        if !keyboard_busy {
+            if ctx.input(|i| i.key_pressed(egui::Key::O)) && matches!(self.phase, Phase::Idle | Phase::Error | Phase::Ready | Phase::Done) {
+                self.pick_file(ctx);
             }
-        });
-        if ctx.input(|i| i.key_pressed(egui::Key::O))
-            && matches!(
-                self.phase,
-                Phase::Idle | Phase::Error | Phase::Ready | Phase::Done
-            )
-        {
-            self.pick_file(ctx);
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)) && matches!(self.phase, Phase::Ready | Phase::Done) {
+                self.begin_export(ctx);
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::Comma)) { self.backstage_open = !self.backstage_open; }
+            if ctx.input(|i| (i.key_pressed(egui::Key::Slash) && i.modifiers.shift) || i.key_pressed(egui::Key::Questionmark)) {
+                self.shortcuts_open = !self.shortcuts_open;
+            }
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space))
-            && matches!(self.phase, Phase::Ready | Phase::Done)
-        {
-            self.begin_export(ctx);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Comma)) {
-            self.backstage_open = !self.backstage_open;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Slash) && i.modifiers.shift) {
-            self.shortcuts_open = !self.shortcuts_open;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.backstage_open {
-            self.backstage_open = false;
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.shortcuts_open {
-            self.shortcuts_open = false;
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.backstage_open { self.backstage_open = false; }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.shortcuts_open { self.shortcuts_open = false; }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.phase == Phase::Encoding { self.cancel_encode(); }
+        if self.backstage_open {
+            egui::SidePanel::right("backstage").resizable(false).min_width(280.0).max_width(320.0)
+                .frame(Frame::side_top_panel(&ctx.style()).fill(PANEL).stroke(px_stroke(1.0, STROKE_SOFT)).inner_margin(16.0))
+                .show(ctx, |ui| backstage::draw_backstage_panel(ui, self));
         }
 
         let t = self.clock(ctx);
@@ -864,16 +924,12 @@ impl VertifyApp {
                     }
                 }
 
-                if self.backstage_open {
-                    draw_backstage(ctx, self);
-                }
                 if self.shortcuts_open {
                     draw_shortcuts(ctx, self);
                 }
             });
-        if backstage_was_open && !self.backstage_open {
-            self.persist_settings_if_changed();
-        }
+        if backstage_was_open && !self.backstage_open { self.persist_settings_if_changed(); }
+        self.invalidate_done_if_settings_changed();
     }
 }
 
@@ -883,6 +939,7 @@ impl eframe::App for VertifyApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.cancel_encode();
         self.persist_settings_if_changed();
     }
 }
@@ -991,19 +1048,19 @@ fn draw_desk(ui: &mut Ui, stage: Rect) {
 
 fn phone_rect(stage: Rect, target: Option<Target>) -> Rect {
     let vertical = !matches!(target, Some(Target::Horizontal));
-    let max_h = stage.height() - 70.0;
-    let max_w = stage.width() - 80.0;
+    let max_h = (stage.height() - 88.0).max(120.0);
+    let max_w = (stage.width() - 80.0).max(120.0);
     let (w, h) = if vertical {
         let h = max_h.min(520.0);
         let w = (h * 9.0 / 16.0).min(max_w);
-        (w, w * 16.0 / 9.0)
+        (w, h)
     } else {
-        let w = max_w.min(640.0);
-        let h = (w * 9.0 / 16.0).min(max_h);
+        let h = max_h.min(360.0);
+        let w = (h * 16.0 / 9.0).min(max_w);
         (w, h)
     };
     Rect::from_center_size(
-        Pos2::new(stage.center().x, stage.center().y - 10.0),
+        Pos2::new(stage.center().x, stage.center().y - 8.0),
         Vec2::new(w, h),
     )
 }
@@ -1361,28 +1418,23 @@ fn draw_chrome_bar(ui: &mut Ui, chrome: Rect, app: &mut VertifyApp, ctx: &egui::
                 }
 
                 match app.phase {
-                    Phase::Ready
+                    Phase::Encoding => {
+                        if ghost_button(ui, "Cancel", "Stop encode (Esc)").clicked() {
+                            app.cancel_encode();
+                        }
+                    }
+                    Phase::Ready => {
                         if primary_button(
                             ui,
                             "Export",
                             "Encode the flipped video (Enter)\nUses current fill, size, and quality",
                         )
-                        .clicked() =>
-                    {
-                        app.begin_export(ctx);
-                    }
-                    Phase::Ready => {
-                        if app.dry_run
-                            && ghost_button(
-                                ui,
-                                "Copy command",
-                                "Copy the current ffmpeg dry-run command",
-                            )
-                            .clicked()
+                        .clicked()
                         {
-                            if let Some(cmd) = app.current_command() {
-                                ui.ctx().copy_text(cmd);
-                            }
+                            app.begin_export(ctx);
+                        }
+                        if ghost_button(ui, "Copy cmd", "Copy ffmpeg command").clicked() {
+                            app.copy_ffmpeg_command(ctx);
                         }
                     }
                     Phase::Done => {
@@ -1425,7 +1477,7 @@ fn draw_chrome_bar(ui: &mut Ui, chrome: Rect, app: &mut VertifyApp, ctx: &egui::
                     if ghost_button(
                         ui,
                         label,
-                        "Backstage settings (,)\nTarget aspect, size, blur/color, quality, dry-run",
+                        "Backstage settings (,)\nTarget aspect, size, blur/color, quality",
                     )
                     .clicked()
                     {
@@ -1435,184 +1487,6 @@ fn draw_chrome_bar(ui: &mut Ui, chrome: Rect, app: &mut VertifyApp, ctx: &egui::
             });
         },
     );
-}
-
-fn draw_backstage(ctx: &egui::Context, app: &mut VertifyApp) {
-    egui::Window::new("Backstage")
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::RIGHT_BOTTOM, [-28.0, -100.0])
-        .frame(
-            Frame::window(&ctx.style())
-                .fill(PANEL)
-                .stroke(px_stroke(1.0, STROKE_SOFT))
-                .corner_radius(CornerRadius::same(18))
-                .inner_margin(18.0)
-                .shadow(egui::Shadow {
-                    offset: [0, 10],
-                    blur: 28,
-                    spread: 0,
-                    color: Color32::from_rgba_unmultiplied(18, 32, 38, 45),
-                }),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(308.0);
-            ui.label(
-                RichText::new("Encode & frame")
-                    .family(FontFamily::Name("syne".into()))
-                    .size(18.0)
-                    .color(INK),
-            );
-            ui.label(
-                RichText::new("Applies on the next export")
-                    .size(12.0)
-                    .color(INK_MUTED),
-            );
-            ui.add_space(12.0);
-
-            section(ui, "Target");
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (label, val, tip_text) in [
-                    (
-                        "Auto",
-                        Target::Auto,
-                        "Flip orientation automatically\nLandscape -> 9:16, portrait -> 16:9",
-                    ),
-                    (
-                        "9:16",
-                        Target::Vertical,
-                        "Force vertical output\nRequired for square sources",
-                    ),
-                    (
-                        "16:9",
-                        Target::Horizontal,
-                        "Force horizontal output\nRequired for square sources",
-                    ),
-                ] {
-                    if chip_button(ui, label, app.to == val, tip_text).clicked() {
-                        app.to = val;
-                        app.error = None;
-                    }
-                }
-                if ghost_button(
-                    ui,
-                    "Swap",
-                    "Swap between 9:16 and 16:9 quickly (Auto -> 9:16)",
-                )
-                .clicked()
-                {
-                    app.swap_target();
-                }
-            });
-
-            ui.add_space(12.0);
-            section(ui, "Long edge");
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (s, tip_text) in [
-                    (1080_u32, "720p-class when vertical"),
-                    (1920, "1080p-class — default for social"),
-                    (2560, "1440p-class"),
-                    (3840, "4K-class — slower encode"),
-                ] {
-                    if chip_button(ui, &format!("{s}"), app.size == s, tip_text).clicked() {
-                        app.size = s;
-                        app.custom_size_input = s.to_string();
-                    }
-                }
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Custom").size(12.0).color(INK_MUTED));
-                let r = ui.text_edit_singleline(&mut app.custom_size_input);
-                tip(&r, "Custom long edge in pixels (even, >= 240)");
-                let parsed = app.custom_size_input.trim().parse::<u32>().ok();
-                let valid = parsed.is_some_and(|v| v >= 240);
-                if valid && ghost_button(ui, "Apply", "Use custom long-edge size").clicked() {
-                    if let Some(v) = parsed {
-                        app.size = v & !1;
-                        app.custom_size_input = app.size.to_string();
-                    }
-                }
-                if !valid && !app.custom_size_input.trim().is_empty() {
-                    ui.colored_label(DANGER, "invalid size");
-                }
-            });
-
-            ui.add_space(12.0);
-            if app.fill == Fill::Blur {
-                section(ui, "Blur strength");
-                let r = ui.add(egui::Slider::new(&mut app.blur, 5..=80).suffix(" px"));
-                tip(
-                    &r,
-                    "How soft the background copy is\nHigher = dreamier bars",
-                );
-            } else {
-                section(ui, "Bar color");
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    for (name, rgb) in [
-                        ("black", [0_u8, 0, 0]),
-                        ("white", [255, 255, 255]),
-                        ("red", [255, 0, 0]),
-                        ("green", [0, 128, 0]),
-                        ("blue", [0, 0, 255]),
-                        ("gray", [128, 128, 128]),
-                        ("#101010", [16, 16, 16]),
-                        ("#e8eef0", [232, 238, 240]),
-                        ("#f4d35e", [244, 211, 94]),
-                        ("#457b9d", [69, 123, 157]),
-                    ] {
-                        if color_swatch(ui, name, rgb, app.color == name).clicked() {
-                            app.color = name.into();
-                        }
-                    }
-                });
-                ui.add_space(6.0);
-                let r = ui.text_edit_singleline(&mut app.color);
-                tip(&r, "CSS name or hex, e.g. black, white, #101010");
-                if !is_valid_fill_color(&app.color) {
-                    ui.colored_label(
-                        DANGER,
-                        "Invalid color for preview. Use black/white/red/green/blue/gray or #RRGGBB.",
-                    );
-                }
-            }
-
-            ui.add_space(12.0);
-            section(ui, "Quality");
-            let r = ui.add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF"));
-            tip(
-                &r,
-                "x264 quality — lower is sharper / larger\n18-23 looks great; 21 is the default",
-            );
-            let r = ui.checkbox(&mut app.fast, "Fast encode");
-            tip(
-                &r,
-                "ultrafast preset — quicker, larger file\nUse for drafts; turn off for finals",
-            );
-            let r = ui.checkbox(&mut app.overwrite, "Overwrite existing");
-            tip(&r, "Replace the output file if it already exists (-y)");
-            let r = ui.checkbox(&mut app.dry_run, "Dry run");
-            tip(&r, "Print the ffmpeg command instead of encoding");
-
-            ui.add_space(14.0);
-            if ghost_button(ui, "Reset defaults", "Reset backstage options to defaults").clicked() {
-                app.reset_backstage_defaults();
-            }
-            if ghost_button(ui, "Shortcuts (?)", "Show keyboard shortcuts").clicked() {
-                app.shortcuts_open = true;
-            }
-            if ghost_button(ui, "Close backstage", "Hide these settings (Esc or ,)").clicked() {
-                app.backstage_open = false;
-            }
-            if app.tools_ok.is_err() {
-                ui.add_space(8.0);
-                ui.colored_label(DANGER, "Install ffmpeg + ffprobe, then restart Vertify.");
-            }
-            let _ = OK;
-        });
 }
 
 fn draw_shortcuts(ctx: &egui::Context, app: &mut VertifyApp) {
@@ -1649,7 +1523,7 @@ fn draw_shortcuts(ctx: &egui::Context, app: &mut VertifyApp) {
         });
 }
 
-fn section(ui: &mut Ui, title: &str) {
+pub(crate) fn section(ui: &mut Ui, title: &str) {
     ui.label(RichText::new(title).strong().size(13.0).color(INK));
 }
 
@@ -1726,7 +1600,7 @@ fn draw_update_banner(ui: &mut Ui, full: Rect, app: &mut VertifyApp, ctx: &egui:
 
 fn settings_key(prefs: &GuiPrefs) -> String {
     format!(
-        "to={:?};fill={:?};size={};color={};blur={};crf={};fast={};overwrite={};dry_run={}",
+        "to={:?};fill={:?};size={};color={};blur={};crf={};fast={};overwrite={}",
         prefs.to,
         prefs.fill,
         prefs.size,
@@ -1735,7 +1609,6 @@ fn settings_key(prefs: &GuiPrefs) -> String {
         prefs.crf,
         prefs.fast,
         prefs.overwrite,
-        prefs.dry_run
     )
 }
 
@@ -1756,7 +1629,7 @@ fn save_gui_prefs(prefs: &GuiPrefs) -> std::io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let text = format!(
-        "to={}\nfill={}\nsize={}\ncolor={}\nblur={}\ncrf={}\nfast={}\noverwrite={}\ndry_run={}\n",
+        "to={}\nfill={}\nsize={}\ncolor={}\nblur={}\ncrf={}\nfast={}\noverwrite={}\n",
         match prefs.to {
             Target::Auto => "auto",
             Target::Vertical => "vertical",
@@ -1772,7 +1645,6 @@ fn save_gui_prefs(prefs: &GuiPrefs) -> std::io::Result<()> {
         prefs.crf,
         prefs.fast,
         prefs.overwrite,
-        prefs.dry_run
     );
     fs::write(path, text)
 }
@@ -1817,7 +1689,7 @@ fn load_gui_prefs() -> Option<GuiPrefs> {
             }
             "fast" => prefs.fast = v.trim() == "true",
             "overwrite" => prefs.overwrite = v.trim() == "true",
-            "dry_run" => prefs.dry_run = v.trim() == "true",
+            "dry_run" => {},
             _ => {}
         }
     }

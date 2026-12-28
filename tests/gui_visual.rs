@@ -127,6 +127,26 @@ fn fill_toggle_updates_preview_snapshot() {
 }
 
 #[test]
+fn snapshot_minimum_window_layout() {
+    let mut harness = harness_for(|app, ctx| {
+        app.load_fixture_preview(ctx, 320, 180);
+        app.frozen_time = Some(0.4);
+    });
+    harness.set_size(Vec2::new(740.0, 580.0));
+    harness.run();
+    harness.snapshot("minimum_window");
+}
+
+#[test]
+fn shortcuts_panel_opens() {
+    let mut harness = harness_for(|app, _ctx| {
+        app.shortcuts_open = true;
+    });
+    harness.run();
+    harness.get_by_label("Close");
+}
+
+#[test]
 fn phases_match_fixture_setup() {
     let mut harness = harness_for(|app, ctx| {
         assert_eq!(app.phase, Phase::Idle);
