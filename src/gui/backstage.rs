@@ -72,9 +72,7 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
         } else {
             section(ui, "Bar color");
             let r = ui.text_edit_singleline(&mut app.color);
-            r.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Bar color")
-            });
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Bar color"));
             if r.changed() {
                 app.touch_settings();
             }
@@ -83,14 +81,9 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
             }
         }
         section(ui, "Quality");
-        let crf = ui.add(
-            egui::Slider::new(&mut app.crf, 16..=28).text("CRF quality"),
-        );
-        crf.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Slider, true, "CRF quality")
-        });
-        if crf.changed()
-        {
+        let crf = ui.add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF quality"));
+        crf.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "CRF quality"));
+        if crf.changed() {
             app.touch_settings();
         }
         if ui.checkbox(&mut app.fast, "Fast encode").changed() {
