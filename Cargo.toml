@@ -35,7 +35,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 open = "5"
 sha2 = "0.10"
-eframe = { version = "0.31", default-features = true, features = ["default_fonts", "glow", "accesskit"], optional = true }
+eframe = { version = "0.38", default-features = true, features = ["default_fonts", "glow", "accesskit"], optional = true }
 egui = { version = "0.31", optional = true }
 rfd = { version = "0.17", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
