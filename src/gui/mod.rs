@@ -317,6 +317,10 @@ impl VertifyApp {
                 width,
                 height,
                 duration_secs: 12.0,
+                video_ordinal: 0,
+                needs_setsar: false,
+                is_hdr: false,
+                audio_codec: None,
             },
             frame,
         );

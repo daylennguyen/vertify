@@ -15,6 +15,10 @@ categories = ["command-line-utilities", "multimedia"]
 exclude = [".cursor/", "target/", "tests/snapshots/*.diff.png", "tests/snapshots/*.new.png"]
 default-run = "vertify"
 
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:egui", "dep:rfd", "dep:image"]
+
 [[bin]]
 name = "vertify"
 path = "src/main.rs"
@@ -22,16 +26,19 @@ path = "src/main.rs"
 [[bin]]
 name = "vertify-gui"
 path = "src/bin/gui.rs"
+required-features = ["gui"]
 
 [dependencies]
 clap = { version = "=4.6.6", features = ["derive"] }
 anyhow = "=1.0.104"
 clap_complete = "=4.6.9"
-eframe = { version = "0.31", default-features = true, features = ["default_fonts", "glow", "accesskit"] }
-egui = "0.31"
-rfd = "0.17"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 open = "5"
+eframe = { version = "0.31", default-features = true, features = ["default_fonts", "glow", "accesskit"], optional = true }
+egui = { version = "0.31", optional = true }
+rfd = { version = "0.17", optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
 
 [dev-dependencies]
 egui_kittest = { version = "0.31", features = ["wgpu", "snapshot", "eframe"] }

@@ -45,5 +45,17 @@ jobs:
       - name: Unit tests
         run: cargo test --lib --bins --locked
 
+      - name: Install ffmpeg (Linux integration)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Conversion integration tests (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --test conversion_integration --locked
+
+      - name: CLI-only build (no GUI)
+        if: runner.os == 'Linux'
+        run: cargo build --locked --bin vertify --no-default-features
+
       - name: CLI help
         run: cargo run --quiet --locked --bin vertify -- --help
