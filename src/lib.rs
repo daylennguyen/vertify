@@ -206,6 +206,7 @@ pub fn canvas_size(size: u32, target: Target) -> (u32, u32) {
     }
 }
 
+/// Extract a single preview frame (PNG bytes) for the Flip Stage.
 pub fn extract_preview_png(input: &Path, at_secs: f64) -> Result<Vec<u8>> {
     use anyhow::Context;
     let ffmpeg = pipeline::ffmpeg_bin_for_preview()?;
