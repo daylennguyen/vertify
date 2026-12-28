@@ -7,14 +7,22 @@ Thanks for wanting to improve vertify. Small, focused changes are easier to revi
 You need:
 
 - [Rust](https://rustup.rs) 1.88 or newer (stable; matches `rust-version` in `Cargo.toml`)
-- [ffmpeg](https://ffmpeg.org) and `ffprobe` on your `PATH` when running conversions locally (not required for unit tests; official releases bundle ffmpeg)
+- [ffmpeg](https://ffmpeg.org) and `ffprobe` on your `PATH` when running conversions or the ffmpeg integration tests (official releases bundle ffmpeg)
 
 ```sh
 git clone https://github.com/daylennguyen/vertify.git
 cd vertify
 cargo test --lib
+cargo test --test conversion_integration
+cargo test --test ffmpeg_integration
 cargo run -- --help
 cargo run --bin vertify-gui
+```
+
+CLI-only build (no GUI dependencies):
+
+```sh
+cargo build --locked --bin vertify --no-default-features
 ```
 
 ## What to work on
@@ -31,7 +39,7 @@ Open an issue before starting a large feature so we can agree on the shape.
 - `cargo fmt --all`
 - `cargo clippy --all-targets`
 - Match existing naming and error-handling (`anyhow`, explicit `bail!`)
-- Keep the conversion pipeline in `src/lib.rs` so the CLI and GUI share one implementation
+- Keep the conversion pipeline in `src/pipeline.rs` so the CLI and GUI share one implementation
 
 ## GUI visual tests
 
@@ -43,13 +51,13 @@ Use a single test thread — wgpu snapshot rendering is not safe to parallelize.
 
 ```sh
 # Unix
-UPDATE_SNAPSHOTS=1 cargo test --test gui_visual -- --test-threads=1
+UPDATE_SNAPSHOTS=true cargo test --test gui_visual -- --test-threads=1
 
 # PowerShell
-$env:UPDATE_SNAPSHOTS="1"; cargo test --test gui_visual -- --test-threads=1
+$env:UPDATE_SNAPSHOTS="true"; cargo test --test gui_visual -- --test-threads=1
 ```
 
-Commit updated baselines in `tests/snapshots/` with the UI change. Do not commit `*.diff.png` or `*.new.png`.
+Commit updated baselines in `tests/snapshots/` with the UI change. Do not commit `*.diff.png` or `*.new.png`. README screenshots live in `assets/screenshots/` and should be recaptured from the running app when the visible UI changes.
 
 ## Shell completions
 
@@ -67,6 +75,10 @@ make completions
 ```
 
 CI runs `make check-completions` on Linux; the PR will fail if `completions/` is stale.
+
+## Releases
+
+Releases are published from a `vMAJOR.MINOR.PATCH` tag that matches `version` in `Cargo.toml`. The release workflow waits for CI, then builds Windows, Linux x64, and macOS Apple Silicon archives with ffmpeg bundled.
 
 ## Pull requests
 

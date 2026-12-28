@@ -5,7 +5,7 @@ Vertify is MIT-licensed. Official release archives **bundle FFmpeg** (`ffmpeg` /
 Those bundled builds typically include x264 and are therefore **GPL**. Their license files ship in `third_party/ffmpeg/` inside the archive or install folder.
 
 - FFmpeg: https://ffmpeg.org
-- Windows builds: https://www.gyan.dev/ffmpeg/builds/
-- Linux builds: https://github.com/BtbN/FFmpeg-Builds
+- Windows and Linux builds: https://github.com/BtbN/FFmpeg-Builds
+- macOS Apple Silicon builds: https://www.osxexperts.net/
 
-GUI fonts (Syne, Source Sans 3) are SIL OFL 1.1 — see `assets/fonts/`.
+GUI fonts (Syne, Source Sans 3) are SIL OFL 1.1 — see `assets/fonts/`. Official archives also include the OFL text under `third_party/fonts/`.

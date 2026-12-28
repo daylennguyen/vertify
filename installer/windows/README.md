@@ -1,6 +1,6 @@
 # Windows installer
 
-Official releases build `VertifySetup-<version>-windows-x64.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php).
+Official releases build `VertifySetup-<version>-<short-sha>-windows-x64.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php). CI passes the crate version and short commit as `MyAppVersion`.
 
 The installer copies `vertify.exe`, `vertify-gui.exe`, `ffmpeg.exe`, and `ffprobe.exe` into `%LOCALAPPDATA%\Programs\Vertify`. Users do **not** need a separate ffmpeg install.
 
@@ -13,4 +13,4 @@ Copy-Item target\release\vertify.exe, target\release\vertify-gui.exe -Destinatio
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows\vertify.iss
 ```
 
-`payload/` is gitignored — it is filled in CI.
+A local compile without `/DMyAppVersion=...` uses the fallback version in `vertify.iss`. `payload/` is gitignored — it is filled in CI.
