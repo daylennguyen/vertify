@@ -1,11 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="vertify">
-  <rect width="128" height="128" rx="28" fill="#DCE6EA"/>
-  <rect x="22" y="38" width="52" height="32" rx="6" fill="#121C22"/>
-  <rect x="26" y="42" width="44" height="24" rx="3" fill="#E8EEF0"/>
-  <rect x="74" y="18" width="32" height="56" rx="8" fill="#121C22"/>
-  <rect x="78" y="24" width="24" height="10" rx="2" fill="#A8C4CE"/>
-  <rect x="78" y="36" width="24" height="22" rx="2" fill="#E8EEF0"/>
-  <rect x="78" y="60" width="24" height="10" rx="2" fill="#A8C4CE"/>
-  <path d="M58 78h12l-6 10-6-10z" fill="#D67A20"/>
-  <circle cx="90" cy="88" r="5" fill="#D67A20"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="vertify">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F09A3E"/>
+      <stop offset="1" stop-color="#B8561A"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9CC7DA"/>
+      <stop offset="1" stop-color="#E9F2F4"/>
+    </linearGradient>
+    <linearGradient id="bars" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A9CBD9"/>
+      <stop offset="0.55" stop-color="#7E9E9A"/>
+      <stop offset="1" stop-color="#3F6F86"/>
+    </linearGradient>
+    <g id="scene">
+      <rect width="160" height="90" fill="url(#sky)"/>
+      <circle cx="122" cy="24" r="11" fill="#F6B25E"/>
+      <path d="M0 66 L38 26 L62 48 L86 20 L128 62 L160 44 L160 90 L0 90 Z" fill="#4E6E7C"/>
+      <path d="M0 72 L30 52 L58 70 L96 50 L130 70 L160 60 L160 90 L0 90 Z" fill="#2F4A3E"/>
+      <rect y="74" width="160" height="16" fill="#3F7C99"/>
+    </g>
+    <clipPath id="land"><rect x="78" y="96" width="224" height="126" rx="12"/></clipPath>
+    <clipPath id="scr"><rect x="284" y="150" width="140" height="272" rx="16"/></clipPath>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#4A1E05" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4"/>
+  <g filter="url(#sh)">
+    <rect x="64" y="82" width="252" height="154" rx="24" fill="#FFF6EC"/>
+    <g clip-path="url(#land)"><use href="#scene" transform="translate(78 96) scale(1.4)"/></g>
+  </g>
+  <g filter="url(#sh)">
+    <rect x="268" y="134" width="172" height="304" rx="30" fill="#101C22"/>
+    <g clip-path="url(#scr)">
+      <rect x="284" y="150" width="140" height="272" fill="url(#bars)"/>
+      <use href="#scene" transform="translate(284 247) scale(0.875)"/>
+    </g>
+  </g>
+  <path d="M136 276 C136 340 170 372 226 372" fill="none" stroke="#FFF6EC" stroke-width="16" stroke-linecap="round"/>
+  <path d="M206 350 L230 372 L206 394" fill="none" stroke="#FFF6EC" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
