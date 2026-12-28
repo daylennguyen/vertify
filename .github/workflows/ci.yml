@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   pull_request:
   workflow_dispatch:
 
@@ -45,5 +47,61 @@ jobs:
       - name: Unit tests
         run: cargo test --lib --bins --locked
 
+      - name: Install ffmpeg (Linux integration)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Conversion integration tests (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --test conversion_integration --locked
+
+      - name: CLI-only build (no GUI)
+        if: runner.os == 'Linux'
+        run: cargo build --locked --bin vertify --no-default-features
+
       - name: CLI help
         run: cargo run --quiet --locked --bin vertify -- --help
+
+      - name: Shell completions up to date
+        if: runner.os == 'Linux'
+        run: make check-completions
+
+  ffmpeg-integration:
+    name: ffmpeg integration (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Integration tests
+        run: cargo test --test ffmpeg_integration --locked -- --nocapture
+
+  gui-visual:
+    name: gui_visual (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Linux GUI + Vulkan (mesa)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libxkbcommon-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            mesa-vulkan-drivers \
+            libvulkan1
+
+      - name: GUI visual tests
+        run: cargo test --test gui_visual --locked -- --test-threads=1

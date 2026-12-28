@@ -52,7 +52,7 @@ struct Args {
     fill: CliFill,
 
     /// Length of the output's long edge in pixels (1920 = 1080p-class)
-    #[arg(long, default_value_t = 1920)]
+    #[arg(long, default_value_t = 1920, value_parser = clap::value_parser!(u32).range(2..=8192))]
     size: u32,
 
     /// Solid fill color (only used with --fill color), e.g. black, white, #101010
@@ -60,7 +60,7 @@ struct Args {
     color: String,
 
     /// Blur strength (only used with --fill blur)
-    #[arg(long, default_value_t = 40)]
+    #[arg(long, default_value_t = 40, value_parser = clap::value_parser!(u32).range(1..=1024))]
     blur: u32,
 
     /// Encode as fast as possible (larger file, lower quality-per-bit)
@@ -72,7 +72,7 @@ struct Args {
     preset: Option<CliPreset>,
 
     /// x264 CRF quality (lower = better, 18-28 is sane)
-    #[arg(long, default_value_t = 21)]
+    #[arg(long, default_value_t = 21, value_parser = clap::value_parser!(u32).range(0..=51))]
     crf: u32,
 
     /// Overwrite the output file if it exists
@@ -87,7 +87,7 @@ struct Args {
     command: Option<Commands>,
 
     /// Extra ffmpeg argument (repeatable)
-    #[arg(long = "ffmpeg-arg")]
+    #[arg(long = "ffmpeg-arg", allow_hyphen_values = true)]
     ffmpeg_arg: Vec<String>,
 
     /// Audio handling mode
@@ -219,6 +219,10 @@ fn main() -> Result<()> {
         bail!("input video file is required");
     };
 
+    if matches!(args.fill, CliFill::Color) && !vertify::is_valid_fill_color(&args.color) {
+        bail!("invalid fill color: {}", args.color);
+    }
+
     let opts = ConvertOptions {
         input,
         output: args.output,
@@ -315,7 +319,7 @@ fn run_update(check_only: bool) -> Result<()> {
     }
 
     eprintln!("Downloading {}…", asset.name);
-    download_and_replace(asset)?;
+    download_and_replace(&info, asset)?;
     eprintln!(
         "Updated to vertify {}. Restart vertify to apply.",
         info.version
