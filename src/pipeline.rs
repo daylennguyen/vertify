@@ -290,17 +290,8 @@ fn paths_refer_to_same_file(a: &Path, b: &Path) -> Result<bool> {
             }
         }
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) {
-            if ma.file_index() == mb.file_index()
-                && ma.volume_serial_number() == mb.volume_serial_number()
-            {
-                return Ok(true);
-            }
-        }
-    }
+    // Stable Rust does not expose Windows file identity via MetadataExt; canonical
+    // comparison above is sufficient for typical same-file mistakes on Windows.
     Ok(false)
 }
 
@@ -369,7 +360,8 @@ fn finalize_output(temp: &Path, final_output: &Path, overwrite: bool) -> Result<
 }
 
 fn was_interrupted(status: &ExitStatus) -> bool {
-    if cfg!(unix) {
+    #[cfg(unix)]
+    {
         use std::os::unix::process::ExitStatusExt;
         if let Some(sig) = status.signal() {
             return sig == 2 || sig == 15;
