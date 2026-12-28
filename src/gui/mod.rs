@@ -292,7 +292,7 @@ impl VertifyApp {
                     None => {
                         UpdateMsg::ApplyFailed("No release asset found for this platform.".into())
                     }
-                    Some(asset) => match download_and_replace(asset) {
+                    Some(asset) => match download_and_replace(&info, asset) {
                         Ok(()) => UpdateMsg::ApplyDone(version),
                         Err(e) => UpdateMsg::ApplyFailed(e.to_string()),
                     },

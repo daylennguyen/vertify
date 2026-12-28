@@ -315,7 +315,7 @@ fn run_update(check_only: bool) -> Result<()> {
     }
 
     eprintln!("Downloading {}…", asset.name);
-    download_and_replace(asset)?;
+    download_and_replace(&info, asset)?;
     eprintln!(
         "Updated to vertify {}. Restart vertify to apply.",
         info.version
