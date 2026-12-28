@@ -219,42 +219,24 @@ fn curl_download(url: &str, dest: &Path, max_time_secs: u32) -> Result<()> {
 }
 
 fn platform_asset_suffix() -> Option<&'static str> {
-    #[cfg(all(
-        target_os = "linux",
-        any(target_arch = "x86_64", target_arch = "aarch64")
-    ))]
-    {
-        #[cfg(target_arch = "x86_64")]
-        return Some("linux-x64");
-        #[cfg(target_arch = "aarch64")]
-        return Some("linux-arm64");
-    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    return Some("linux-x64");
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    return Some("linux-arm64");
     #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    {
-        return Some("windows-x64");
-    }
+    return Some("windows-x64");
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        return Some("macos-arm64");
-    }
+    return Some("macos-arm64");
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    {
-        return Some("macos-x64");
-    }
+    return Some("macos-x64");
     #[cfg(not(any(
-        all(
-            target_os = "linux",
-            any(target_arch = "x86_64", target_arch = "aarch64")
-        ),
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
         all(target_os = "windows", target_arch = "x86_64"),
-        all(
-            target_os = "macos",
-            any(target_arch = "aarch64", target_arch = "x86_64")
-        )
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64")
     )))]
-    {
-        None
-    }
+    None
 }
 
 fn installation_binary_names(current_exe: &Path) -> Vec<String> {
