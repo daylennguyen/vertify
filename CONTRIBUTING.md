@@ -6,8 +6,8 @@ Thanks for wanting to improve vertify. Small, focused changes are easier to revi
 
 You need:
 
-- [Rust](https://rustup.rs) (stable)
-- [ffmpeg](https://ffmpeg.org) and `ffprobe` on your `PATH` (runtime; not required for unit tests)
+- [Rust](https://rustup.rs) 1.88 or newer (stable; matches `rust-version` in `Cargo.toml`)
+- [ffmpeg](https://ffmpeg.org) and `ffprobe` on your `PATH` when running conversions locally (not required for unit tests; official releases bundle ffmpeg)
 
 ```sh
 git clone https://github.com/daylennguyen/vertify.git
@@ -65,6 +65,8 @@ make completions
 ./target/release/vertify --completions zsh  > completions/_vertify
 ./target/release/vertify --completions fish > completions/vertify.fish
 ```
+
+CI runs `make check-completions` on Linux; the PR will fail if `completions/` is stale.
 
 ## Pull requests
 

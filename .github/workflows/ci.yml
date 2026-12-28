@@ -47,3 +47,7 @@ jobs:
 
       - name: CLI help
         run: cargo run --quiet --locked --bin vertify -- --help
+
+      - name: Shell completions up to date
+        if: runner.os == 'Linux'
+        run: make check-completions

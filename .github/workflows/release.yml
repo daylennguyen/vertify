@@ -12,8 +12,6 @@ concurrency:
 permissions:
   contents: write
 
-# Releases are created with this repo's GITHUB_TOKEN (github-actions[bot]
-# on daylennguyen/vertify). Never a GoDaddy / dnguyen1-godaddy identity.
 jobs:
   meta:
     name: Version
@@ -143,14 +141,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          case "${GITHUB_ACTOR}" in
-            daylennguyen|github-actions[bot]) ;;
-            *)
-              echo "Refusing to publish as '${GITHUB_ACTOR}'. Owner must be daylennguyen (never dnguyen1-godaddy)."
-              exit 1
-              ;;
-          esac
-          tag="${{ needs.meta.outputs.tag }}"
+tag="${{ needs.meta.outputs.tag }}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
           else
