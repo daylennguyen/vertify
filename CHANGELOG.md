@@ -7,9 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Conversion integration tests, including Linux CI jobs that run real ffmpeg encodes and Flip Stage visual tests
+- CLI-only builds with `--no-default-features`
+- `SHA256SUMS.txt` verification for `vertify update` and the GUI updater
+
 ### Changed
 
-- Documentation, shell completions, and packaging polish (README accuracy, stale-completion CI check, installer script exit codes).
+- GitHub Releases publish from `vMAJOR.MINOR.PATCH` tags after CI, instead of on every push to `main`
+- Probe uses display size after rotation and pixel aspect ratio, and skips attached cover art
+- `--audio-mode copy` stream-copies AAC and encodes other codecs to AAC before the encode starts
+- Blur fills a downscaled background, then scales it back up
+- `--ffmpeg-arg` accepts values that start with `-`
+- Flip Stage uses a light theme, a scrollable Settings panel, export progress, and cancel
+- Flip Stage copies the ffmpeg command with **Copy cmd**
+- `vertify update` replaces both the CLI and GUI binaries next to the running executable
+- Documentation, shell completions, and packaging notes now match the current CLI, GUI, installer, and release workflow
+
+### Fixed
+
+- AAC fallback no longer combines `-y` and `-n`, and failed encodes no longer leave a blocking partial file on the CLI path
+- Output paths that resolve to the input file are rejected
+- Invalid size, CRF, blur, color, suffix, trim, and non-`.mp4` output values fail before ffmpeg runs
 
 ## [0.1.1] — 2026-08-18
 
@@ -39,5 +59,6 @@ First public release.
 - Audio stream-copy with automatic AAC fallback when the container rejects copy
 - `install.sh` / `install.ps1` one-shot installers
 
+[Unreleased]: https://github.com/daylennguyen/vertify/compare/v0.1.1-ae1b686...HEAD
 [0.1.1]: https://github.com/daylennguyen/vertify/releases/latest
 [0.1.0]: https://github.com/daylennguyen/vertify/releases/tag/v0.1.0
