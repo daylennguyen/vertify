@@ -16,7 +16,7 @@ use crate::{
 };
 use eframe::egui::{
     self, Color32, CornerRadius, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, Frame,
-    Pos2, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType,
+    Pos2, Rect, RichText, Role, Sense, Ui, Vec2, WidgetInfo,
 };
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, RgbaImage};
@@ -818,21 +818,20 @@ impl VertifyApp {
     }
 
     /// Main UI — shared by eframe and visual harnesses.
-    pub fn ui(&mut self, ctx: &egui::Context) {
+    pub fn draw(&mut self, root_ui: &mut Ui) {
+        let ctx = root_ui.ctx().clone();
         let backstage_was_open = self.backstage_open;
-        self.poll_worker(ctx);
-        self.poll_update(ctx);
+        self.poll_worker(&ctx);
+        self.poll_update(&ctx);
 
         if !self.headless && !matches!(self.phase, Phase::Loading | Phase::Encoding) {
             let dropped: Vec<_> = ctx.input(|i| i.raw.dropped_files.clone());
             if let Some(f) = dropped.into_iter().next() {
-                if let Some(path) = f.path {
-                    self.begin_load(path, ctx);
-                }
+                self.begin_load(f.path().to_path_buf(), &ctx);
             }
         }
         let keyboard_busy =
-            ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) || self.shortcuts_open;
+            ctx.egui_wants_keyboard_input() || ctx.any_popup_open() || self.shortcuts_open;
         if !keyboard_busy {
             if ctx.input(|i| i.key_pressed(egui::Key::O))
                 && matches!(
@@ -840,12 +839,12 @@ impl VertifyApp {
                     Phase::Idle | Phase::Error | Phase::Ready | Phase::Done
                 )
             {
-                self.pick_file(ctx);
+                self.pick_file(&ctx);
             }
             if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space))
                 && matches!(self.phase, Phase::Ready | Phase::Done)
             {
-                self.begin_export(ctx);
+                self.begin_export(&ctx);
             }
             if ctx.input(|i| i.key_pressed(egui::Key::Comma)) {
                 self.backstage_open = !self.backstage_open;
@@ -867,20 +866,19 @@ impl VertifyApp {
             self.cancel_encode();
         }
         if self.backstage_open {
-            egui::SidePanel::right("backstage")
+            egui::Panel::right("backstage")
                 .resizable(false)
-                .min_width(280.0)
-                .max_width(320.0)
+                .size_range(280.0..=320.0)
                 .frame(
-                    Frame::side_top_panel(&ctx.style())
+                    Frame::side_top_panel(&ctx.global_style())
                         .fill(PANEL)
                         .stroke(px_stroke(1.0, STROKE_SOFT))
                         .inner_margin(16.0),
                 )
-                .show(ctx, |ui| backstage::draw_backstage_panel(ui, self));
+                .show(root_ui, |ui| backstage::draw_backstage_panel(ui, self));
         }
 
-        let t = self.clock(ctx);
+        let t = self.clock(&ctx);
         self.drag_hover = !self.headless
             && ctx.input(|i| !i.raw.hovered_files.is_empty())
             && matches!(
@@ -890,15 +888,15 @@ impl VertifyApp {
 
         egui::CentralPanel::default()
             .frame(Frame::NONE.fill(BG_TOP))
-            .show(ctx, |ui| {
+            .show(root_ui, |ui| {
                 paint_atmosphere(ui, t, self.frozen_time.is_some());
                 let full = ui.max_rect();
 
                 // Update banner — narrow strip at the very top of the stage.
-                let banner_h = draw_update_banner(ui, full, self, ctx);
+                let banner_h = draw_update_banner(ui, full, self, &ctx);
 
                 // Top brand block (shifted down if a banner is visible)
-                ui.allocate_new_ui(
+                ui.scope_builder(
                     egui::UiBuilder::new().max_rect(Rect::from_min_size(
                         full.min + Vec2::new(0.0, banner_h + 20.0),
                         Vec2::new(full.width(), 96.0),
@@ -918,7 +916,7 @@ impl VertifyApp {
                     Pos2::new(full.left() + 24.0, full.bottom() - chrome_h - 18.0),
                     Pos2::new(full.right() - 24.0, full.bottom() - 18.0),
                 );
-                draw_chrome_bar(ui, chrome, self, ctx);
+                draw_chrome_bar(ui, chrome, self, &ctx);
 
                 // Stage between header and chrome
                 let stage_top = full.top() + banner_h + 120.0;
@@ -932,7 +930,8 @@ impl VertifyApp {
                     Pos2::new(full.right() - 40.0, stage_bottom),
                 ));
 
-                let stage_resp = ui.interact(stage_rect, ui.id().with("stage"), Sense::click());
+                let stage_resp =
+                    ui.interact(stage_rect, ui.scope_id().with("stage"), Sense::click());
                 if stage_resp.hovered()
                     && matches!(self.phase, Phase::Idle | Phase::Error)
                     && self.tools_ok.is_ok()
@@ -943,7 +942,7 @@ impl VertifyApp {
                     && matches!(self.phase, Phase::Idle | Phase::Error)
                     && self.tools_ok.is_ok()
                 {
-                    self.pick_file(ctx);
+                    self.pick_file(&ctx);
                 }
                 tip(
                     &stage_resp,
@@ -975,19 +974,19 @@ impl VertifyApp {
                     ui.label(RichText::new(phone_tooltip(self)).color(INK));
                 });
                 phone_resp.widget_info(|| {
-                    WidgetInfo::labeled(WidgetType::Button, true, phone_a11y_label(self))
+                    WidgetInfo::labeled(Role::Button, true, phone_a11y_label(self))
                 });
 
                 if phone_resp.clicked() {
                     match self.phase {
-                        Phase::Idle | Phase::Error => self.pick_file(ctx),
-                        Phase::Ready | Phase::Done => self.begin_export(ctx),
+                        Phase::Idle | Phase::Error => self.pick_file(&ctx),
+                        Phase::Ready | Phase::Done => self.begin_export(&ctx),
                         _ => {}
                     }
                 }
 
                 if self.shortcuts_open {
-                    draw_shortcuts(ctx, self);
+                    draw_shortcuts(&ctx, self);
                 }
             });
         if backstage_was_open && !self.backstage_open {
@@ -998,8 +997,8 @@ impl VertifyApp {
 }
 
 impl eframe::App for VertifyApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.ui(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -1370,7 +1369,7 @@ fn draw_phone(ui: &mut Ui, phone: Rect, app: &VertifyApp, t: f32) -> egui::Respo
         painter.rect_filled(notch, CornerRadius::same(3), Color32::from_rgb(10, 16, 20));
     }
 
-    ui.interact(phone, ui.id().with("phone"), Sense::click())
+    ui.interact(phone, ui.scope_id().with("phone"), Sense::click())
 }
 
 fn paint_letterbox(ui: &mut Ui, screen: Rect, tex: &PreviewTextures, app: &VertifyApp) {
@@ -1444,7 +1443,7 @@ fn draw_chrome_bar(ui: &mut Ui, chrome: Rect, app: &mut VertifyApp, ctx: &egui::
         egui::StrokeKind::Outside,
     );
 
-    ui.allocate_new_ui(
+    ui.scope_builder(
         egui::UiBuilder::new().max_rect(chrome.shrink2(Vec2::new(18.0, 0.0))),
         |ui| {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1559,7 +1558,7 @@ fn draw_shortcuts(ctx: &egui::Context, app: &mut VertifyApp) {
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .frame(
-            Frame::window(&ctx.style())
+            Frame::window(&ctx.global_style())
                 .fill(PANEL)
                 .stroke(px_stroke(1.0, STROKE_SOFT))
                 .corner_radius(CornerRadius::same(18))
@@ -1636,7 +1635,11 @@ fn draw_update_banner(ui: &mut Ui, full: Rect, app: &mut VertifyApp, ctx: &egui:
         .rect_filled(banner_rect, CornerRadius::ZERO, bg);
 
     // Clickable or dismiss logic.
-    let resp = ui.interact(banner_rect, ui.id().with("update_banner"), Sense::click());
+    let resp = ui.interact(
+        banner_rect,
+        ui.scope_id().with("update_banner"),
+        Sense::click(),
+    );
     if resp.hovered() && (clickable || dismissible) {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }

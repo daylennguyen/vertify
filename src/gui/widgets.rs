@@ -40,8 +40,8 @@ pub fn fill_segment(ui: &mut egui::Ui, blur_selected: bool) -> (egui::Response, 
     let right =
         Rect::from_min_max(Pos2::new(mid, outer.min.y), outer.max).shrink2(Vec2::new(3.0, 3.0));
 
-    let left_resp = ui.interact(left, ui.id().with("fill_blur"), Sense::click());
-    let right_resp = ui.interact(right, ui.id().with("fill_color"), Sense::click());
+    let left_resp = ui.interact(left, ui.scope_id().with("fill_blur"), Sense::click());
+    let right_resp = ui.interact(right, ui.scope_id().with("fill_color"), Sense::click());
 
     if left_resp.hovered() || right_resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -81,8 +81,8 @@ pub fn fill_segment(ui: &mut egui::Ui, blur_selected: bool) -> (egui::Response, 
         &right_resp,
         "Solid letterbox bars\nPick the bar color in Backstage (,)",
     );
-    left_resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Blur"));
-    right_resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Color"));
+    left_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Blur"));
+    right_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Color"));
 
     (left_resp, right_resp)
 }
@@ -130,7 +130,7 @@ pub fn ghost_button(ui: &mut egui::Ui, label: &str, tooltip: &str) -> egui::Resp
     );
 
     tip(&resp, tooltip);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 
@@ -167,7 +167,7 @@ pub fn primary_button(ui: &mut egui::Ui, label: &str, tooltip: &str) -> egui::Re
     );
 
     tip(&resp, tooltip);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 
