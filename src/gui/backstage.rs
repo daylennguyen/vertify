@@ -47,6 +47,9 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
             ui.scope(|ui| {
                 ui.set_max_width(120.0);
                 let r = ui.text_edit_singleline(&mut app.custom_size_input);
+                r.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Custom long edge")
+                });
                 if r.has_focus() && ui.ctx().input(|i| i.key_pressed(egui::Key::Enter)) {
                     apply_custom_size(app);
                 }
@@ -58,13 +61,18 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
         });
         if app.fill == Fill::Blur {
             section(ui, "Blur strength");
-            let r = ui.add(egui::Slider::new(&mut app.blur, 5..=80).suffix(" px"));
+            let r = ui.add(
+                egui::Slider::new(&mut app.blur, 5..=80)
+                    .suffix(" px")
+                    .text("Blur strength"),
+            );
             if r.changed() {
                 app.touch_settings();
             }
         } else {
             section(ui, "Bar color");
             let r = ui.text_edit_singleline(&mut app.color);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Bar color"));
             if r.changed() {
                 app.touch_settings();
             }
@@ -73,10 +81,9 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
             }
         }
         section(ui, "Quality");
-        if ui
-            .add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF"))
-            .changed()
-        {
+        let crf = ui.add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF quality"));
+        crf.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "CRF quality"));
+        if crf.changed() {
             app.touch_settings();
         }
         if ui.checkbox(&mut app.fast, "Fast encode").changed() {
