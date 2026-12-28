@@ -1,16 +1,32 @@
 _vertify() {
     local i cur prev opts cmd
     COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+        cur="$2"
+    else
+        cur="${COMP_WORDS[COMP_CWORD]}"
+    fi
+    prev="$3"
     cmd=""
     opts=""
 
-    for i in ${COMP_WORDS[@]}
+    for i in "${COMP_WORDS[@]:0:COMP_CWORD}"
     do
         case "${cmd},${i}" in
             ",$1")
                 cmd="vertify"
+                ;;
+            vertify,help)
+                cmd="vertify__subcmd__help"
+                ;;
+            vertify,update)
+                cmd="vertify__subcmd__update"
+                ;;
+            vertify__subcmd__help,help)
+                cmd="vertify__subcmd__help__subcmd__help"
+                ;;
+            vertify__subcmd__help,update)
+                cmd="vertify__subcmd__help__subcmd__update"
                 ;;
             *)
                 ;;
@@ -19,7 +35,7 @@ _vertify() {
 
     case "${cmd}" in
         vertify)
-            opts="-t -f -y -h -V --output-dir --suffix --completions --to --fill --size --color --blur --fast --preset --crf --overwrite --dry-run --ffmpeg-arg --audio-mode --audio-bitrate --map-metadata --start --duration --json-plan --loglevel --no-faststart --open --help --version [INPUT] [OUTPUT]"
+            opts="-t -f -y -h -V --output-dir --suffix --completions --to --fill --size --color --blur --fast --preset --crf --overwrite --dry-run --ffmpeg-arg --audio-mode --audio-bitrate --map-metadata --start --duration --json-plan --loglevel --no-faststart --open --help --version update help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -97,6 +113,62 @@ _vertify() {
                     COMPREPLY=($(compgen -W "quiet error warning info" -- "${cur}"))
                     return 0
                     ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        vertify__subcmd__help)
+            opts="update help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        vertify__subcmd__help__subcmd__help)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        vertify__subcmd__help__subcmd__update)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        vertify__subcmd__update)
+            opts="-h --check --help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
                 *)
                     COMPREPLY=()
                     ;;

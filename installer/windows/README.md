@@ -9,7 +9,7 @@ Local compile (after placing binaries in `payload/`):
 ```text
 choco install innosetup
 scripts\vendor-ffmpeg.ps1 -DestDir installer\windows\payload
-copy target\release\vertify.exe, vertify-gui.exe installer\windows\payload\
+Copy-Item target\release\vertify.exe, target\release\vertify-gui.exe -Destination installer\windows\payload\
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\windows\vertify.iss
 ```
 

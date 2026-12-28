@@ -14,24 +14,24 @@ _vertify() {
     fi
 
     local context curcontext="$curcontext" state line
-    _arguments "${_arguments_options[@]}" \
+    _arguments "${_arguments_options[@]}" : \
 '--output-dir=[Output directory used when OUTPUT is omitted]:OUTPUT_DIR:_files' \
-'--suffix=[Extra suffix for auto-generated output filenames]:SUFFIX: ' \
+'--suffix=[Extra suffix for auto-generated output filenames]:SUFFIX:_default' \
 '--completions=[Generate shell completions and exit (bash, zsh, fish, powershell, elvish)]:SHELL:(bash elvish fish powershell zsh)' \
 '-t+[Target aspect ratio (auto = flip the input'\''s orientation)]:TO:(auto 9:16 16:9)' \
 '--to=[Target aspect ratio (auto = flip the input'\''s orientation)]:TO:(auto 9:16 16:9)' \
 '-f+[How to fill the empty space around the video]:FILL:(blur color)' \
 '--fill=[How to fill the empty space around the video]:FILL:(blur color)' \
-'--size=[Length of the output'\''s long edge in pixels (1920 = 1080p-class)]:SIZE: ' \
-'--color=[Solid fill color (only used with --fill color), e.g. black, white, #101010]:COLOR: ' \
-'--blur=[Blur strength (only used with --fill blur)]:BLUR: ' \
+'--size=[Length of the output'\''s long edge in pixels (1920 = 1080p-class)]:SIZE:_default' \
+'--color=[Solid fill color (only used with --fill color), e.g. black, white, #101010]:COLOR:_default' \
+'--blur=[Blur strength (only used with --fill blur)]:BLUR:_default' \
 '--preset=[x264 preset (overrides --fast), e.g. veryfast, medium, slow]:PRESET:(ultrafast superfast veryfast faster fast medium slow slower veryslow placebo)' \
-'--crf=[x264 CRF quality (lower = better, 18-28 is sane)]:CRF: ' \
-'*--ffmpeg-arg=[Extra ffmpeg argument (repeatable)]:FFMPEG_ARG: ' \
+'--crf=[x264 CRF quality (lower = better, 18-28 is sane)]:CRF:_default' \
+'*--ffmpeg-arg=[Extra ffmpeg argument (repeatable)]:FFMPEG_ARG:_default' \
 '--audio-mode=[Audio handling mode]:AUDIO_MODE:(copy aac none)' \
-'--audio-bitrate=[AAC bitrate used by --audio-mode aac (and copy fallback), e.g. 192k]:AUDIO_BITRATE: ' \
-'--start=[Input seek time (ffmpeg format), e.g. 00\:00\:03.5]:START: ' \
-'--duration=[Output duration (ffmpeg format), e.g. 12 or 00\:00\:12]:DURATION: ' \
+'--audio-bitrate=[AAC bitrate used by --audio-mode aac (and copy fallback), e.g. 192k]:AUDIO_BITRATE:_default' \
+'--start=[Input seek time (ffmpeg format), e.g. 00\:00\:03.5]:START:_default' \
+'--duration=[Output duration (ffmpeg format), e.g. 12 or 00\:00\:12]:DURATION:_default' \
 '--loglevel=[ffmpeg log level]:LOGLEVEL:(quiet error warning info)' \
 '--fast[Encode as fast as possible (larger file, lower quality-per-bit)]' \
 '-y[Overwrite the output file if it exists]' \
@@ -47,13 +47,81 @@ _vertify() {
 '--version[Print version]' \
 '::input -- Input video file:_files' \
 '::output -- Output video file (defaults to "<input>_vertical.mp4" or "<input>_horizontal.mp4"):_files' \
+":: :_vertify_commands" \
+"*::: :->vertify" \
 && ret=0
+    case $state in
+    (vertify)
+        words=($line[3] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:vertify-command-$line[3]:"
+        case $line[3] in
+            (update)
+_arguments "${_arguments_options[@]}" : \
+'--check[Only check whether an update is available; do not download or replace]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_vertify__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:vertify-help-command-$line[1]:"
+        case $line[1] in
+            (update)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
 }
 
 (( $+functions[_vertify_commands] )) ||
 _vertify_commands() {
-    local commands; commands=()
+    local commands; commands=(
+'update:Check for and apply the latest vertify release' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
     _describe -t commands 'vertify commands' commands "$@"
+}
+(( $+functions[_vertify__subcmd__help_commands] )) ||
+_vertify__subcmd__help_commands() {
+    local commands; commands=(
+'update:Check for and apply the latest vertify release' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'vertify help commands' commands "$@"
+}
+(( $+functions[_vertify__subcmd__help__subcmd__help_commands] )) ||
+_vertify__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'vertify help help commands' commands "$@"
+}
+(( $+functions[_vertify__subcmd__help__subcmd__update_commands] )) ||
+_vertify__subcmd__help__subcmd__update_commands() {
+    local commands; commands=()
+    _describe -t commands 'vertify help update commands' commands "$@"
+}
+(( $+functions[_vertify__subcmd__update_commands] )) ||
+_vertify__subcmd__update_commands() {
+    local commands; commands=()
+    _describe -t commands 'vertify update commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_vertify" ]; then

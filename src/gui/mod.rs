@@ -165,7 +165,6 @@ pub struct VertifyApp {
     /// Skip dialogs / threads — for harness tests.
     pub headless: bool,
     tools_ok: Result<(), String>,
-    hover_phone: bool,
     drag_hover: bool,
     pub update_state: UpdateState,
     update_rx: Option<Receiver<UpdateMsg>>,
@@ -226,7 +225,6 @@ impl VertifyApp {
             frozen_time: None,
             headless: false,
             tools_ok,
-            hover_phone: false,
             drag_hover: false,
             update_state: UpdateState::Unchecked,
             update_rx: None,
@@ -969,8 +967,6 @@ impl VertifyApp {
                 draw_desk(ui, stage_rect);
                 let phone = phone_rect(stage_rect, self.resolved_target());
                 let phone_resp = draw_phone(ui, phone, self, t);
-                self.hover_phone = phone_resp.hovered();
-
                 if phone_resp.hovered() && !matches!(self.phase, Phase::Loading | Phase::Encoding) {
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                 }
@@ -1685,8 +1681,21 @@ fn prefs_file_path() -> Option<PathBuf> {
         let base = std::env::var_os("APPDATA").map(PathBuf::from)?;
         return Some(base.join("Vertify").join("gui_prefs.conf"));
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    Some(home.join(".config").join("vertify").join("gui_prefs.conf"))
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME").map(PathBuf::from)?;
+        return Some(
+            home.join("Library")
+                .join("Application Support")
+                .join("Vertify")
+                .join("gui_prefs.conf"),
+        );
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))
+        })?;
+    Some(base.join("vertify").join("gui_prefs.conf"))
 }
 
 fn save_gui_prefs(prefs: &GuiPrefs) -> std::io::Result<()> {
@@ -1821,12 +1830,6 @@ pub fn install_fonts(ctx: &egui::Context) {
         "syne".into(),
         std::sync::Arc::new(FontData::from_static(include_bytes!(
             "../../assets/fonts/Syne-Bold.ttf"
-        ))),
-    );
-    fonts.font_data.insert(
-        "syne_reg".into(),
-        std::sync::Arc::new(FontData::from_static(include_bytes!(
-            "../../assets/fonts/Syne-Regular.ttf"
         ))),
     );
     fonts.font_data.insert(

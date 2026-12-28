@@ -140,7 +140,7 @@ vertify talk.mp4
 # Force vertical, social-style blur
 vertify talk.mp4 --to 9:16 --fill blur
 
-# White bars, 4K-class long edge, fastest encode
+# White bars, 4K-class long edge, fastest encode (larger file)
 vertify talk.mp4 --fill color --color white --size 3840 --fast
 
 # Plan as JSON without encoding
@@ -190,6 +190,7 @@ If `OUTPUT` is omitted, vertify writes `<stem>_vertical.mp4` or `<stem>_horizont
 | `--dry-run` | off | Print the ffmpeg command; do not encode |
 | `--json-plan` | off | Print resolved conversion plan as JSON and exit |
 | `--open` | off | Open output file after successful encode |
+| `update [--check]` | — | Check for and install a newer release (`--check` only reports availability) |
 | `--completions <shell>` | — | Write completions to stdout (`bash`, `zsh`, `fish`, `powershell`, `elvish`) |
 
 Notes:
@@ -220,7 +221,7 @@ cargo run --release --bin vertify-gui
 - Drop a clip onto the phone frame, or click / press `O` to open.
 - The stage shows a letterboxed preview (blur or solid fill).
 - Click the frame (or `Enter` / `Space`) to export.
-- Open **···** (or `,`) for target, size, quality, color, and dry-run. `Esc` closes it.
+- Open **Settings** (or `,`) for target, size, quality, color, and dry-run. `Esc` closes it.
 - Shift+`?` opens a keyboard shortcuts panel.
 - Backstage includes custom long-edge input, target swap, reset-to-defaults, and richer color presets.
 - If Dry Run is on, use **Copy command** to copy the exact ffmpeg command.
@@ -294,7 +295,7 @@ The CLI and GUI call the same `convert()` path. If you change encoding behavior,
 | | |
 |---|---|
 | OS | Windows, macOS, Linux |
-| Rust | 1.80+ (to build from source) |
+| Rust | 1.88+ (to build from source; see `rust-version` in `Cargo.toml`) |
 | ffmpeg | Bundled in official releases. Source builds need ffmpeg 4.x+ with `libx264` on `PATH` (or `VERTIFY_FFMPEG_DIR`). |
 
 Hardware acceleration is not used. That keeps the filter graph portable. For huge batches, prefer `--fast` or a lower `--size`.
@@ -311,10 +312,10 @@ No. The source is scaled with `force_original_aspect_ratio=decrease` and centere
 Yes — that is the default when the input is taller than it is wide. Or pass `--to 16:9`.
 
 **Why is my file larger?**
-You are re-encoding (and often *adding* pixels). Use a higher `--crf` (e.g. 23–26) or `--fast` if size matters more than quality.
+You are re-encoding (and often *adding* pixels). Use a higher `--crf` (e.g. 23–26) for a smaller file, or lower `--size`. `--fast` speeds up encoding but usually makes the file **larger**, not smaller.
 
 **Can I pass extra ffmpeg flags?**
-Yes. Repeat `--ffmpeg-arg` for each extra token, for example: `--ffmpeg-arg -pix_fmt --ffmpeg-arg yuv420p10le`. You can still use `--dry-run` to inspect the final command.
+Yes. Repeat `--ffmpeg-arg` for each extra token. Flags that start with `-` need an equals sign, for example: `--ffmpeg-arg=-pix_fmt --ffmpeg-arg=yuv420p10le`. You can still use `--dry-run` to inspect the final command.
 
 **Square video?**
 Pass `--to 9:16` or `--to 16:9`. Auto-detect refuses to guess.
