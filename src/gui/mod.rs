@@ -6,9 +6,12 @@ mod theme;
 mod widgets;
 
 use crate::{
-    build_plan, ensure_tools, extract_preview_png, is_valid_fill_color, parse_fill_color,
-    probe, render_command,
-    update::{current_version, download_and_replace, fetch_latest_release, is_newer, select_asset, ReleaseInfo},
+    build_plan, ensure_tools, extract_preview_png, is_valid_fill_color, parse_fill_color, probe,
+    render_command,
+    update::{
+        current_version, download_and_replace, fetch_latest_release, is_newer, select_asset,
+        ReleaseInfo,
+    },
     AudioMode, ConvertOptions, Fill, LogLevel, Orientation, ProbeInfo, Target,
 };
 use eframe::egui::{
@@ -24,9 +27,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use widgets::{
-    fill_segment, ghost_button, primary_button, px_stroke, status_chip, tip,
-};
+use widgets::{fill_segment, ghost_button, primary_button, px_stroke, status_chip, tip};
 
 // ── Update state ─────────────────────────────────────────────────────────────
 
@@ -363,29 +364,46 @@ impl VertifyApp {
         self.custom_size_input = self.size.to_string();
     }
 
-
     fn settings_fingerprint(&self) -> String {
         format!(
             "{:?}|{:?}|{}|{}|{}|{}|{}|{}",
-            self.to, self.fill, self.size, self.color, self.blur, self.crf, self.fast, self.overwrite
+            self.to,
+            self.fill,
+            self.size,
+            self.color,
+            self.blur,
+            self.crf,
+            self.fast,
+            self.overwrite
         )
     }
     fn invalidate_done_if_settings_changed(&mut self) {
-        if self.phase == Phase::Done && self.done_settings_key.as_ref().is_some_and(|k| k != &self.settings_fingerprint()) {
+        if self.phase == Phase::Done
+            && self
+                .done_settings_key
+                .as_ref()
+                .is_some_and(|k| k != &self.settings_fingerprint())
+        {
             self.phase = Phase::Ready;
         }
     }
     pub(crate) fn touch_settings(&mut self) {
         self.invalidate_done_if_settings_changed();
-        if self.fill == Fill::Blur && self.preview.is_some() { self.schedule_preview_blur_regen(); }
+        if self.fill == Fill::Blur && self.preview.is_some() {
+            self.schedule_preview_blur_regen();
+        }
     }
     fn schedule_preview_blur_regen(&mut self) {
-        if self.headless || self.rx.is_some() { return; }
+        if self.headless || self.rx.is_some() {
+            return;
+        }
         let frame = self.preview.as_ref().unwrap().source_frame.clone();
         let blur = self.blur;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
-        thread::spawn(move || { let _ = tx.send(WorkerMsg::PreviewBlur(make_blur_bg(&frame, blur))); });
+        thread::spawn(move || {
+            let _ = tx.send(WorkerMsg::PreviewBlur(make_blur_bg(&frame, blur)));
+        });
     }
     pub(crate) fn copy_ffmpeg_command(&mut self, ctx: &egui::Context) {
         if let Some(cmd) = self.current_command() {
@@ -491,7 +509,9 @@ impl VertifyApp {
 
     pub fn whisper(&self) -> String {
         if let Some(until) = self.copy_command_until {
-            if Instant::now() < until { return "ffmpeg command copied to clipboard".into(); }
+            if Instant::now() < until {
+                return "ffmpeg command copied to clipboard".into();
+            }
         }
         if let Some(err) = &self.error {
             return err.clone();
@@ -523,8 +543,13 @@ impl VertifyApp {
             }
             Phase::Encoding => {
                 if self.encode_progress > 0.0 {
-                    format!("Encoding… {:.0}%", (self.encode_progress * 100.0).clamp(0.0, 100.0))
-                } else { "Encoding the flipped frame…".into() }
+                    format!(
+                        "Encoding… {:.0}%",
+                        (self.encode_progress * 100.0).clamp(0.0, 100.0)
+                    )
+                } else {
+                    "Encoding the flipped frame…".into()
+                }
             }
             Phase::Done => {
                 if let Some(p) = &self.output {
@@ -675,10 +700,16 @@ impl VertifyApp {
         self.rx = Some(rx);
         ctx.request_repaint();
         thread::spawn(move || {
-            let result = encode::run_encode_job(opts, cancel, |p| { let _ = tx.send(WorkerMsg::EncodeProgress(p)); });
+            let result = encode::run_encode_job(opts, cancel, |p| {
+                let _ = tx.send(WorkerMsg::EncodeProgress(p));
+            });
             match result {
-                Ok(output) => { let _ = tx.send(WorkerMsg::Encoded { output }); }
-                Err(msg) => { let _ = tx.send(WorkerMsg::Failed(msg)); }
+                Ok(output) => {
+                    let _ = tx.send(WorkerMsg::Encoded { output });
+                }
+                Err(msg) => {
+                    let _ = tx.send(WorkerMsg::Failed(msg));
+                }
             }
         });
     }
@@ -700,7 +731,11 @@ impl VertifyApp {
             }
             Ok(WorkerMsg::PreviewBlur(blurred)) => {
                 if let Some(preview) = &mut self.preview {
-                    preview.bg_blur = ctx.load_texture("vertify-bg", rgba_to_color_image(&blurred), Default::default());
+                    preview.bg_blur = ctx.load_texture(
+                        "vertify-bg",
+                        rgba_to_color_image(&blurred),
+                        Default::default(),
+                    );
                 }
                 self.rx = None;
             }
@@ -794,25 +829,52 @@ impl VertifyApp {
                 }
             }
         }
-        let keyboard_busy = ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) || self.shortcuts_open;
+        let keyboard_busy =
+            ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) || self.shortcuts_open;
         if !keyboard_busy {
-            if ctx.input(|i| i.key_pressed(egui::Key::O)) && matches!(self.phase, Phase::Idle | Phase::Error | Phase::Ready | Phase::Done) {
+            if ctx.input(|i| i.key_pressed(egui::Key::O))
+                && matches!(
+                    self.phase,
+                    Phase::Idle | Phase::Error | Phase::Ready | Phase::Done
+                )
+            {
                 self.pick_file(ctx);
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)) && matches!(self.phase, Phase::Ready | Phase::Done) {
+            if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space))
+                && matches!(self.phase, Phase::Ready | Phase::Done)
+            {
                 self.begin_export(ctx);
             }
-            if ctx.input(|i| i.key_pressed(egui::Key::Comma)) { self.backstage_open = !self.backstage_open; }
-            if ctx.input(|i| (i.key_pressed(egui::Key::Slash) && i.modifiers.shift) || i.key_pressed(egui::Key::Questionmark)) {
+            if ctx.input(|i| i.key_pressed(egui::Key::Comma)) {
+                self.backstage_open = !self.backstage_open;
+            }
+            if ctx.input(|i| {
+                (i.key_pressed(egui::Key::Slash) && i.modifiers.shift)
+                    || i.key_pressed(egui::Key::Questionmark)
+            }) {
                 self.shortcuts_open = !self.shortcuts_open;
             }
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.backstage_open { self.backstage_open = false; }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.shortcuts_open { self.shortcuts_open = false; }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.phase == Phase::Encoding { self.cancel_encode(); }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.backstage_open {
+            self.backstage_open = false;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.shortcuts_open {
+            self.shortcuts_open = false;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.phase == Phase::Encoding {
+            self.cancel_encode();
+        }
         if self.backstage_open {
-            egui::SidePanel::right("backstage").resizable(false).min_width(280.0).max_width(320.0)
-                .frame(Frame::side_top_panel(&ctx.style()).fill(PANEL).stroke(px_stroke(1.0, STROKE_SOFT)).inner_margin(16.0))
+            egui::SidePanel::right("backstage")
+                .resizable(false)
+                .min_width(280.0)
+                .max_width(320.0)
+                .frame(
+                    Frame::side_top_panel(&ctx.style())
+                        .fill(PANEL)
+                        .stroke(px_stroke(1.0, STROKE_SOFT))
+                        .inner_margin(16.0),
+                )
                 .show(ctx, |ui| backstage::draw_backstage_panel(ui, self));
         }
 
@@ -928,7 +990,9 @@ impl VertifyApp {
                     draw_shortcuts(ctx, self);
                 }
             });
-        if backstage_was_open && !self.backstage_open { self.persist_settings_if_changed(); }
+        if backstage_was_open && !self.backstage_open {
+            self.persist_settings_if_changed();
+        }
         self.invalidate_done_if_settings_changed();
     }
 }
@@ -1689,7 +1753,7 @@ fn load_gui_prefs() -> Option<GuiPrefs> {
             }
             "fast" => prefs.fast = v.trim() == "true",
             "overwrite" => prefs.overwrite = v.trim() == "true",
-            "dry_run" => {},
+            "dry_run" => {}
             _ => {}
         }
     }

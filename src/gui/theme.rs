@@ -1,5 +1,5 @@
-use eframe::egui::{self, Color32};
 use super::{ACCENT_STRONG, BG_TOP, DANGER, INK, PANEL, PANEL_HOVER, SURFACE};
+use eframe::egui::{self, Color32};
 
 pub fn install_light_theme(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::light();

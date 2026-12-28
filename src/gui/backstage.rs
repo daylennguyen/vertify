@@ -73,23 +73,29 @@ pub fn draw_backstage_panel(ui: &mut Ui, app: &mut VertifyApp) {
             }
         }
         section(ui, "Quality");
-        if ui.add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut app.crf, 16..=28).text("CRF"))
+            .changed()
+        {
             app.touch_settings();
         }
         if ui.checkbox(&mut app.fast, "Fast encode").changed() {
             app.touch_settings();
         }
-        if ui.checkbox(&mut app.overwrite, "Overwrite existing").changed() {
+        if ui
+            .checkbox(&mut app.overwrite, "Overwrite existing")
+            .changed()
+        {
             app.touch_settings();
         }
         ui.horizontal(|ui| {
-                if ghost_button(ui, "Copy cmd", "Copy ffmpeg command").clicked() {
-                    app.copy_ffmpeg_command(ui.ctx());
-                }
-                if ghost_button(ui, "Reset", "Reset backstage defaults").clicked() {
-                    app.reset_backstage_defaults();
-                }
-                if ghost_button(ui, "Close", "Close settings").clicked() {
+            if ghost_button(ui, "Copy cmd", "Copy ffmpeg command").clicked() {
+                app.copy_ffmpeg_command(ui.ctx());
+            }
+            if ghost_button(ui, "Reset", "Reset backstage defaults").clicked() {
+                app.reset_backstage_defaults();
+            }
+            if ghost_button(ui, "Close", "Close settings").clicked() {
                 app.backstage_open = false;
             }
         });

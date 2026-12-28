@@ -145,7 +145,11 @@ pub fn primary_button(ui: &mut egui::Ui, label: &str, tooltip: &str) -> egui::Re
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
 
-    let fill = if hovered { ACCENT_STRONG_HOVER } else { ACCENT_STRONG };
+    let fill = if hovered {
+        ACCENT_STRONG_HOVER
+    } else {
+        ACCENT_STRONG
+    };
     let painter = ui.painter();
     painter.rect_filled(
         rect.translate(Vec2::new(0.0, 2.0)),
@@ -259,12 +263,9 @@ pub fn status_chip(ui: &mut egui::Ui, text: &str, danger: bool) -> egui::Respons
         INK_MUTED
     };
     let wrap_w = (ui.available_width() - 32.0).clamp(180.0, 520.0);
-    let galley = ui.painter().layout(
-        text.to_owned(),
-        FontId::proportional(14.0),
-        color,
-        wrap_w,
-    );
+    let galley = ui
+        .painter()
+        .layout(text.to_owned(), FontId::proportional(14.0), color, wrap_w);
     let pad = Vec2::new(16.0, 8.0);
     let size = galley.size() + pad * 2.0;
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());

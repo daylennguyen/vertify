@@ -1,6 +1,4 @@
-use crate::{
-    build_plan, encode_command, ensure_tools, probe, AudioMode, ConvertOptions, Plan,
-};
+use crate::{build_plan, encode_command, ensure_tools, probe, AudioMode, ConvertOptions, Plan};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
@@ -80,7 +78,9 @@ fn run_once(
             }
         }
     }
-    let status = child.wait().map_err(|e| format!("ffmpeg wait failed: {e}"))?;
+    let status = child
+        .wait()
+        .map_err(|e| format!("ffmpeg wait failed: {e}"))?;
     if let Some(mut e) = stderr {
         let _ = e.read_to_end(&mut stderr_buf);
     }
