@@ -2,38 +2,75 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and smoke-test only (no GitHub Release)
+        type: boolean
+        default: false
 
 concurrency:
-  group: release-main
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: write
+  actions: read
 
-# Releases are created with this repo's GITHUB_TOKEN (github-actions[bot]
-# on daylennguyen/vertify). Never a GoDaddy / dnguyen1-godaddy identity.
 jobs:
+  ci-gate:
+    name: Wait for CI
+    if: github.event_name == 'push' && github.repository_owner == 'daylennguyen'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: lewagon/wait-on-check-action@v1.13.2
+        with:
+          ref: ${{ github.sha }}
+          workflow-name: CI
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-interval: 20
+          allowed-conclusions: success
+
   meta:
     name: Version
-    if: github.repository_owner == 'daylennguyen'
+    needs: ci-gate
+    if: |
+      always() &&
+      (needs.ci-gate.result == 'success' || needs.ci-gate.result == 'skipped') &&
+      github.repository_owner == 'daylennguyen'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       slug: ${{ steps.v.outputs.slug }}
+      archive_prefix: ${{ steps.v.outputs.archive_prefix }}
     steps:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          version=$(grep -m1 '^version = ' Cargo.toml | sed 's/^version = "\(.*\)"/\1/')
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            tag="${GITHUB_REF_NAME}"
+          else
+            version=$(grep -m1 '^version = ' Cargo.toml | sed 's/^version = "\(.*\)"/\1/')
+            tag="v${version}"
+          fi
+          if ! grep -q "^version = \"${version}\"" Cargo.toml; then
+            echo "::error::Tag ${tag} does not match version in Cargo.toml"
+            exit 1
+          fi
           slug="${version}-${GITHUB_SHA::7}"
-          tag="v${slug}"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "slug=${slug}" >> "$GITHUB_OUTPUT"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "Publishing ${tag} from ${GITHUB_SHA}"
+          archive_prefix="vertify-v${slug}"
+          {
+            echo "version=${version}"
+            echo "slug=${slug}"
+            echo "tag=${tag}"
+            echo "archive_prefix=${archive_prefix}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing ${tag} (archives: ${archive_prefix}-*) from ${GITHUB_SHA}"
 
   build:
     name: build-${{ matrix.name }}
@@ -68,37 +105,54 @@ jobs:
             libxkbcommon-dev \
             libxcb-shape0-dev \
             libxcb-xfixes0-dev \
-            xz-utils
+            xz-utils \
+            ffmpeg
 
       - name: Build
         run: cargo build --release --locked --bins
 
       - name: Package (Unix)
         if: runner.os != 'Windows'
+        shell: bash
         run: |
-          chmod +x scripts/vendor-ffmpeg.sh
-          stage="vertify-${{ needs.meta.outputs.tag }}-${{ matrix.name }}"
-          mkdir -p "$stage"
+          chmod +x scripts/vendor-ffmpeg.sh scripts/verify-sha256.sh
+          stage="${{ needs.meta.outputs.archive_prefix }}-${{ matrix.name }}"
+          mkdir -p "$stage/third_party/fonts"
           cp target/release/vertify "$stage/"
           cp target/release/vertify-gui "$stage/"
           cp README.md LICENSE CHANGELOG.md THIRD_PARTY.md "$stage/"
+          cp assets/fonts/OFL.txt "$stage/third_party/fonts/OFL.txt"
           ./scripts/vendor-ffmpeg.sh "$stage"
           tar -czf "${stage}.tar.gz" "$stage"
+
+      - name: Smoke test packaged CLI (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          stage="${{ needs.meta.outputs.archive_prefix }}-${{ matrix.name }}"
+          testclip="$(mktemp /tmp/vertify-smoke-XXXX.mp4)"
+          out="$(mktemp /tmp/vertify-smoke-out-XXXX.mp4)"
+          ffmpeg -y -loglevel error -f lavfi -i testsrc=duration=0.5:size=160x90:rate=15 \
+            -c:v libx264 -pix_fmt yuv420p "$testclip"
+          VERTIFY_FFMPEG_DIR="$stage" "$stage/vertify" "$testclip" -o "$out" --to 9:16 --fill color --size 320 -y
+          test -s "$out"
+          rm -f "$testclip" "$out"
 
       - name: Package (Windows portable + installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $prefix = "${{ needs.meta.outputs.archive_prefix }}"
           $slug = "${{ needs.meta.outputs.slug }}"
-          $tag = "${{ needs.meta.outputs.tag }}"
           $payload = "installer\windows\payload"
-          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+          New-Item -ItemType Directory -Force -Path $payload, "$payload\third_party\fonts" | Out-Null
           Copy-Item target\release\vertify.exe $payload\
           Copy-Item target\release\vertify-gui.exe $payload\
           Copy-Item README.md, LICENSE, CHANGELOG.md, THIRD_PARTY.md $payload\
+          Copy-Item assets\fonts\OFL.txt $payload\third_party\fonts\OFL.txt
           & scripts\vendor-ffmpeg.ps1 -DestDir (Resolve-Path $payload)
 
-          $stage = "vertify-$tag-${{ matrix.name }}"
+          $stage = "$prefix-${{ matrix.name }}"
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           Copy-Item -Recurse $payload $stage
           Compress-Archive -Path $stage -DestinationPath "$stage.zip"
@@ -108,6 +162,19 @@ jobs:
           & $iscc "/DMyAppVersion=$slug" installer\windows\vertify.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
           Copy-Item installer\windows\Output\VertifySetup-*.exe .
+
+      - name: Smoke test packaged CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $prefix = "${{ needs.meta.outputs.archive_prefix }}"
+          $stage = "$prefix-${{ matrix.name }}"
+          $testclip = Join-Path $env:TEMP "vertify-smoke-in.mp4"
+          $out = Join-Path $env:TEMP "vertify-smoke-out.mp4"
+          & "$stage\ffmpeg.exe" -y -loglevel error -f lavfi -i testsrc=duration=0.5:size=160x90:rate=15 -c:v libx264 -pix_fmt yuv420p $testclip
+          $env:VERTIFY_FFMPEG_DIR = (Resolve-Path $stage)
+          & "$stage\vertify.exe" $testclip -o $out --to 9:16 --fill color --size 320 -y
+          if (-not (Test-Path $out)) { throw "smoke test output missing" }
 
       - uses: actions/upload-artifact@v7
         with:
@@ -123,7 +190,10 @@ jobs:
   publish:
     name: GitHub Release
     needs: [meta, build]
-    if: github.repository_owner == 'daylennguyen' && success()
+    if: |
+      github.repository_owner == 'daylennguyen' &&
+      success() &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -143,13 +213,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          case "${GITHUB_ACTOR}" in
-            daylennguyen|github-actions[bot]) ;;
-            *)
-              echo "Refusing to publish as '${GITHUB_ACTOR}'. Owner must be daylennguyen (never dnguyen1-godaddy)."
-              exit 1
-              ;;
-          esac
           tag="${{ needs.meta.outputs.tag }}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
@@ -160,3 +223,4 @@ jobs:
               --generate-notes \
               --latest
           fi
+

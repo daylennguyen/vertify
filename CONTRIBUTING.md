@@ -21,7 +21,7 @@ cargo run --bin vertify-gui
 
 - Bugs and UX papercuts in the CLI or Flip Stage GUI
 - Better defaults, clearer errors, and docs
-- Tests for planning / filter construction (prefer these over brittle ffmpeg integration tests)
+- Tests for planning / filter construction, plus Linux CI `ffmpeg_integration` tests when changing the encode path
 - Completions, installers, and packaging
 
 Open an issue before starting a large feature so we can agree on the shape.
