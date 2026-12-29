@@ -28,7 +28,7 @@ path = "src/bin/gui.rs"
 required-features = ["gui"]
 
 [dependencies]
-clap = { version = "=4.6.6", features = ["derive"] }
+clap = { version = "=4.6.10", features = ["derive"] }
 anyhow = "=1.0.104"
 clap_complete = "=4.6.12"
 serde = { version = "1", features = ["derive"] }
